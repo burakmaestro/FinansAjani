@@ -840,6 +840,7 @@ class RoomDebtRepository(
 
             val updatedBeforeReplay = existing.copy(
                 bankName = bankName?.trim()?.takeIf { it.isNotEmpty() } ?: existing.bankName,
+                cardLimitKurus = cardLimitKurus ?: existing.cardLimitKurus,
 
                 statementDay = statementDay ?: existing.statementDay,
                 dueDay = dueDay ?: existing.dueDay,
