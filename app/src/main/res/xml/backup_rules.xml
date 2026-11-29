@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="database" path="finans_ajani.db" />
+    <include domain="database" path="finans_ajani.db-wal" />
+    <include domain="database" path="finans_ajani.db-shm" />
+</full-backup-content>

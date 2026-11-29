@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Finans Ajanı</string>
+    <string name="phase1_subtitle">Kişisel Finans Yönetimi ve Karar Destek Sistemi</string>
+    <string name="phase1_ready_title">Aşama 1 altyapısı hazır</string>
+    <string name="phase1_ready_description">Room yerel veritabanı, TRY kuruş muhasebe modelleri, bütünlük tetikleyicileri ve SHA-256 denetim zinciri doğrulandı.</string>
+    <string name="phase1_db_section_label">Veritabanı bağlantısı</string>
+    <string name="phase1_db_status_checking">Kontrol ediliyor…</string>
+    <string name="phase1_db_status_connected">Bağlantı başarılı (Açık ve doğrulandı)</string>
+    <string name="phase1_db_status_error">Bağlantı başarısız</string>
+    <string name="phase1_db_details_format">Dosya: %1$s • %2$d/%3$d tablo aktif • %4$d tetikleyici</string>
+    <string name="phase1_db_fk_enabled">Yabancı anahtar koruması (FK): Açık</string>
+    <string name="phase1_db_fk_disabled">Yabancı anahtar koruması (FK): Kapalı</string>
+    <string name="phase1_recheck_button">Bağlantıyı Yeniden Kontrol Et</string>
+    <string name="phase1_scope_note">Geçici başlangıç ekranı: Aşama 2 finansal motorları ve sonraki ekranlar onayınızla eklenecektir.</string>
+    <string name="phase1_icon_app_desc">Finans Ajanı simgesi</string>
+    <string name="phase1_icon_status_desc">Durum simgesi</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "Finans Ajanı",
+  "description": "Kişisel finans yönetimi, borç ödeme stratejisi simülasyonu ve karar destek uygulaması",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
