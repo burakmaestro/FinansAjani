@@ -84,6 +84,50 @@ class DebtStrategyForecast12MonthTest {
         assertTrue(sim.totalFinancingCostKurus >= 0L)
     }
 
+
+    @Test
+    fun `monthly strategy details are debt-specific and use requested start month`() {
+        fun card(id: Long, name: String, debt: Long) = CreditCard(
+            id = id,
+            syncId = "card-$id",
+            bankName = name,
+            cardLimitKurus = 500_000L,
+            openingDebtKurus = debt,
+            openingDebtDateEpochDay = nov2026Day,
+            totalDebtKurus = debt,
+            availableLimitKurus = 500_000L - debt,
+            minPaymentRateBps = 1000,
+            contractualInterestRateBps = 100,
+            taxParameters = TaxParameters(kkdfRateBps = 0, bsmvRateBps = 0),
+            createdAtMillis = 1L,
+            updatedAtMillis = 1L,
+        )
+
+        val result = DebtStrategyAndForecastEngine.comparePayoffStrategies(
+            cards = listOf(card(1L, "Küçük Kart", 100_000L), card(2L, "Büyük Kart", 200_000L)),
+            loans = emptyList(),
+            monthlyExtraBudgetKurus = 5_000L,
+            startYearMonth = "2026-12",
+        )
+        val sim = result.avalancheSimulation!!
+        val firstMonth = sim.monthlyDetails.filter { it.yearMonth == "2026-12" }
+
+        assertEquals(2, firstMonth.size)
+        val small = firstMonth.single { it.debtId == "card_1" }
+        val large = firstMonth.single { it.debtId == "card_2" }
+        assertEquals(1_000L, small.interestPaidKurus)
+        assertEquals(2_000L, large.interestPaidKurus)
+        assertEquals(14_800L, small.totalPaymentKurus)
+        assertEquals(20_200L, large.totalPaymentKurus)
+        assertEquals(4_700L, small.extraPaymentKurus)
+        assertEquals(0L, large.extraPaymentKurus)
+        assertEquals(13_800L, small.principalPaidKurus)
+        assertEquals(18_200L, large.principalPaidKurus)
+        assertEquals(86_200L, small.remainingBalanceKurus)
+        assertEquals(183_800L, large.remainingBalanceKurus)
+        assertEquals(35_000L, firstMonth.sumOf { it.totalPaymentKurus })
+    }
+
     @Test
     fun `monthlyDetails verify 1st month calculation and structure`() {
         // 10.000 TL = 1.000.000 kuruş. 300 bps (%3) faiz = 30.000 kuruş (300 TL).
