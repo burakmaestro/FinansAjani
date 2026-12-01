@@ -4,11 +4,6 @@ on:
   push:
     branches:
       - repair/forecast-ledger-2026-12-01
-  pull_request:
-    branches:
-      - main
-      - checkpoint-2026-12-01
-      - repair/forecast-ledger-2026-12-01
   workflow_dispatch:
 
 permissions:
