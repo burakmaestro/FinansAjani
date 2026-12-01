@@ -335,6 +335,25 @@ class DebtAdvisorTest {
     }
 
     @Test
+    fun `unifiedProjection maintains 12 month coverage and prevents double counting`() = runBlocking {
+        accountRepo.createAccount("Acc", AccountType.BANK_CHECKING, 1_000_000L, nov2026Day)
+        val vm = DebtAdvisorViewModel(accountRepo, debtRepo) { nov2026Day }
+        vm.setForecastHorizon(12)
+        val state = withTimeout(10000) { vm.uiState.first { !it.isLoading } }
+
+        assertEquals(12, state.unifiedProjections.size)
+        state.unifiedProjections.forEachIndexed { i, row ->
+            assertTrue(row.endingCashKurus >= 0)
+            if (i > 0) {
+                val prev = state.unifiedProjections[i-1]
+                assertEquals(prev.endingCashKurus + row.netDeltaKurus, row.endingCashKurus)
+            }
+        }
+    }
+
+
+
+    @Test
     fun `positive net delta and positive ending balance results in NORMAL severity`() {
         val alert = com.example.ui.advisor.MonthlyCashCrunchAlert(
             yearMonth = "2026-11",
@@ -437,6 +456,52 @@ class DebtAdvisorTest {
         )
         assertTrue(result.excludedIncompleteDebts.isNotEmpty())
         assertTrue(result.excludedIncompleteDebts.first().missingParameters.isNotEmpty())
+    }
+
+    private fun ymStr(m: Int): String {
+        val y = 2026 + (10 + m) / 12
+        val mo = (10 + m) % 12 + 1
+        return String.format("%04d-%02d", y, mo)
+    }
+
+    @Test
+    fun `testUnifiedProjections prevent double counting and respect early payoff`() = runBlocking {
+        debtRepo.createCreditCard(
+            bankName = "Card", 
+            cardLimitKurus = 1_000_000L, 
+            openingDebtKurus = 50_000L, 
+            openingDebtDateEpochDay = nov2026Day, 
+            availableLimitKurus = 950_000L,
+            taxParameters = TaxParameters(1500, 1500),
+            minPaymentRateBps = 5000,
+            contractualInterestRateBps = 200
+        )
+        // Kredi taksitleri planlandığı gibi 12 ay boyunca veritabanına eklenir
+        debtRepo.createLoan(
+            name = "Loan", 
+            loanCategory = com.example.domain.model.LoanCategory.PERSONAL_NEED, 
+            openingVerifiedPrincipalKurus = 500_000L, 
+            openingPrincipalDateEpochDay = nov2026Day,
+            monthlyInstallmentKurus = 50_000L,
+            monthlyInterestRateBps = 200,
+            taxParameters = TaxParameters(0, 0),
+            plannedInstallmentYearMonths = (0..11).map { ymStr(it) }
+        ) 
+
+        val vm = DebtAdvisorViewModel(accountRepo, debtRepo) { nov2026Day }
+        vm.setForecastHorizon(12)
+        val state = withTimeout(10000) { vm.uiState.first { !it.isLoading && it.unifiedProjections.size == 12 } }
+
+        // Test 1: İlk ay için çift sayım yok
+        val month1 = state.unifiedProjections.first()
+        assertTrue(month1.debtPaymentKurus > 70_000L) 
+        assertTrue(month1.debtPaymentKurus < 80_000L)
+
+        // Test 2: 6. aydan itibaren sadece kredi taksiti (50.000) kalmalı
+        for (i in 5..11) {
+            val row = state.unifiedProjections[i]
+            assertEquals(50_000L, row.debtPaymentKurus)
+        }
     }
 
     @Test

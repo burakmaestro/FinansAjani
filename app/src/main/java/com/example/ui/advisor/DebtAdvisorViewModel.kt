@@ -49,6 +49,7 @@ data class DebtAdvisorUiState(
     val strategyComparison: DebtStrategyComparisonResult? = null,
     val recommendations: List<PaymentRecommendation> = emptyList(),
     val cashForecast: CashFlowForecastResult? = null,
+    val unifiedProjections: List<UnifiedMonthlyProjectionRow> = emptyList(),
     val crunchAlerts: List<MonthlyCashCrunchAlert> = emptyList(),
     val error: String? = null,
 )
@@ -68,6 +69,15 @@ data class MonthlyCashCrunchAlert(
     val netDeltaKurus: Long,
     val message: String,
 )
+data class UnifiedMonthlyProjectionRow(
+    val yearMonth: String,
+    val incomeKurus: Long,
+    val expenseKurus: Long,
+    val debtPaymentKurus: Long,
+    val netDeltaKurus: Long,
+    val endingCashKurus: Long,
+)
+
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DebtAdvisorViewModel(
@@ -149,6 +159,28 @@ class DebtAdvisorViewModel(
             cardInstallmentsByCard = cardInsts,
         )
 
+        val simulationDetails = comparison.avalancheSimulation?.monthlyDetails ?: emptyList()
+        var runningCashKurus = liquidCash
+
+        val unifiedProjections = forecast.months.map { row ->
+            val strategyRow = simulationDetails.find { it.yearMonth == row.yearMonth }
+            val loanOutflow = row.loanInstallmentOutflowKurus
+            val cardOutflow = row.recurringCardPaymentOutflowKurus
+            val effectiveDebtPayment = strategyRow?.totalPaymentKurus ?: (loanOutflow + cardOutflow)
+
+            val netDelta = row.recurringIncomeKurus - row.recurringCashExpenseKurus - effectiveDebtPayment
+            runningCashKurus += netDelta
+
+            UnifiedMonthlyProjectionRow(
+                yearMonth = row.yearMonth,
+                incomeKurus = row.recurringIncomeKurus,
+                expenseKurus = row.recurringCashExpenseKurus,
+                debtPaymentKurus = effectiveDebtPayment,
+                netDeltaKurus = netDelta,
+                endingCashKurus = runningCashKurus
+            )
+        }
+
         DebtAdvisorUiState(
             isLoading = false,
             liquidCashKurus = liquidCash,
@@ -162,7 +194,8 @@ class DebtAdvisorViewModel(
             strategyComparison = comparison,
             recommendations = recommendations,
             cashForecast = forecast,
-            crunchAlerts = forecast?.months?.mapNotNull { row ->
+            unifiedProjections = unifiedProjections,
+            crunchAlerts = forecast.months.mapNotNull { row ->
                 val severity = when {
                     row.endingProjectedCashKurus < 0L -> CashCrunchSeverity.CRITICAL
                     row.netCashDeltaKurus < 0L -> CashCrunchSeverity.WARNING

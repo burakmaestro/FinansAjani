@@ -46,6 +46,30 @@ class CashFlowEngineTest {
         assertEquals(500_000L, summary.netCardDebtDeltaKurus)
         assertEquals(DataPrecision.VERIFIED_EXACT, summary.loanExpensePrecision)
     }
+    @Test
+    fun `verifying user financial scenario with income expense loan and card payment without double counting`() {
+        val txs = listOf(
+            tx(id = 1L, type = TransactionType.INCOME, accountId = 1L, amount = 3_000_000L, day = 20_513L), // 30,000 TL
+            tx(id = 2L, type = TransactionType.CASH_EXPENSE, accountId = 1L, amount = 1_500_000L, day = 20_514L), // 15,000 TL
+            tx(id = 3L, type = TransactionType.LOAN_PAYMENT, accountId = 1L, amount = 500_000L, day = 20_515L), // 5,000 TL loan
+            tx(id = 4L, type = TransactionType.CARD_PAYMENT, accountId = 1L, cardId = 10L, amount = 200_000L, day = 20_520L), // 2,000 TL min payment (20% of 10,000 TL)
+        )
+
+        val summary = CashFlowEngine.summarize(txs)
+
+        // Net cash flow: 30,000 - 15,000 - 5,000 (loan cash out) - 2,000 (card payment) = 8,000 TL (800,000 kurus)
+        // Before card payment (or if card payment was 0): 30,000 - 15,000 - 5,000 = 10,000 TL (1,000,000 kurus)
+        // If card payment was full (10,000 TL): 30,000 - 15,000 - 5,000 - 10,000 = 0 TL
+        assertEquals(3_000_000L, summary.cashInflowKurus)
+        assertEquals(1_500_000L, summary.cashExpenseOutflowKurus)
+        assertEquals(200_000L, summary.cardPaymentTransferOutflowKurus)
+        assertEquals(2_200_000L, summary.totalCashOutflowKurus)
+        assertEquals(800_000L, summary.netCashFlowKurus)
+
+        // Verify card payment does not double count as expense (CARD_PAYMENT is transfer)
+        assertEquals(1_500_000L, summary.confirmedDirectExpenseKurus)
+    }
+
 
     @Test
     fun `internal account transfers move account balances without creating income or expense`() {

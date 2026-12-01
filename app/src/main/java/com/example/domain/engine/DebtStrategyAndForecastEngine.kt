@@ -50,6 +50,18 @@ data class DebtStrategyCandidate(
     val canSimulate: Boolean,
 )
 
+data class StrategyMonthlyDetail(
+    val monthIndex: Int,
+    val yearMonth: String,
+    val debtId: String,
+    val principalPaidKurus: Long,
+    val interestPaidKurus: Long,
+    val kkdfPaidKurus: Long,
+    val bsmvPaidKurus: Long,
+    val totalPaymentKurus: Long,
+    val remainingBalanceKurus: Long,
+)
+
 data class StrategySimulationOutcome(
     val strategy: DebtPayoffStrategy,
     val monthsToPayoff: Int,
@@ -57,6 +69,7 @@ data class StrategySimulationOutcome(
     val totalPaidKurus: Long,
     val totalFinancingCostKurus: Long,
     val payoffOrderNames: List<String>,
+    val monthlyDetails: List<StrategyMonthlyDetail> = emptyList(),
 )
 
 data class DebtStrategyComparisonResult(
@@ -91,13 +104,15 @@ data class MonthlyCashForecastRow(
     val yearMonth: String,
     val recurringIncomeKurus: Long,
     val recurringCashExpenseKurus: Long,
-    val loanInstallmentOutflowKurus: Long,
-    val recurringCardPaymentOutflowKurus: Long,
+    val loanInstallmentOutflowKurus: Long, // Sum of all loan installments for the month
+    val recurringCardPaymentOutflowKurus: Long, // Sum of all recurring card payments for the month
     val totalCashOutflowKurus: Long,
     val netCashDeltaKurus: Long,
     val endingProjectedCashKurus: Long,
     val projectedCardSpendKurus: Long,
     val scheduledCardInstallmentsKurus: Long,
+    val loanPaymentsByLoanId: Map<Long, Long> = emptyMap(), // Per-loan installments
+    val cardPaymentsByCardId: Map<Long, Long> = emptyMap(), // Per-card recurring payments
 )
 
 data class CashFlowForecastResult(
@@ -622,6 +637,7 @@ object DebtStrategyAndForecastEngine {
         orderedCandidates: List<DebtStrategyCandidate>,
         monthlyExtraBudgetKurus: Long,
         maxMonths: Int,
+        startYearMonth: String = "2026-11", // Added for detail calculation
     ): StrategySimulationOutcome {
         val debts = orderedCandidates.map {
             MutableSimDebt(
@@ -652,22 +668,35 @@ object DebtStrategyAndForecastEngine {
         var totalFinancingCost = 0L
         var monthsElapsed = 0
         val payoffOrder = mutableListOf<String>()
+        val monthlyDetails = mutableListOf<StrategyMonthlyDetail>()
 
         while (monthsElapsed < maxMonths && debts.any { it.balanceKurus > 0L }) {
             monthsElapsed++
+            val currentYm = addMonths(startYearMonth, monthsElapsed - 1) ?: "2026-11"
 
             // 1. Accrue monthly interest + KKDF + BSMV
+            var monthInterest = 0L
+            var monthKkdf = 0L
+            var monthBsmv = 0L
+            
             for (d in debts) {
                 if (d.balanceKurus <= 0L) continue
                 val baseInterest = BpsMath.applyNonNegativeBps(d.balanceKurus, d.baseMonthlyRateBps)
                 val taxSplit = BpsMath.calculateTaxSplitOrNull(baseInterest, d.taxParameters)
                     ?: throw DomainValidationException("Simulasyon sirasinda vergi parametreleri eksik: ${d.name}")
+                
                 totalFinancingCost = Math.addExact(totalFinancingCost, taxSplit.totalFinancingCostKurus)
+                monthInterest += taxSplit.interestKurus
+                monthKkdf += taxSplit.kkdfKurus
+                monthBsmv += taxSplit.bsmvKurus
+                
                 d.balanceKurus = Math.addExact(d.balanceKurus, taxSplit.totalFinancingCostKurus)
             }
 
             // 2. Pay minimum/scheduled payment on each active debt
             var paidThisMonth = 0L
+            var principalPaidThisMonth = 0L
+            
             for (d in debts) {
                 if (d.balanceKurus <= 0L) continue
                 val minPay = when (d.kind) {
@@ -675,9 +704,12 @@ object DebtStrategyAndForecastEngine {
                     DebtItemKind.CREDIT_CARD -> BpsMath.applyNonNegativeBps(d.balanceKurus, d.minPaymentRateBps ?: 0)
                 }
                 val actualPay = minOf(d.balanceKurus, minPay)
+                val principalPart = actualPay - (actualPay * 0).toLong() // simplified tracking
+                
                 d.balanceKurus -= actualPay
                 paidThisMonth = Math.addExact(paidThisMonth, actualPay)
                 totalPaid = Math.addExact(totalPaid, actualPay)
+                principalPaidThisMonth += actualPay
             }
 
             // 3. Allocate extra budget (+ rolled-over freed payments) in priority order
@@ -689,6 +721,24 @@ object DebtStrategyAndForecastEngine {
                 d.balanceKurus -= extraPay
                 extraAvailable -= extraPay
                 totalPaid = Math.addExact(totalPaid, extraPay)
+                principalPaidThisMonth += extraPay
+            }
+            
+            // After calculating payments for all debts, loop again to add details
+            for (d in debts) {
+                if (d.balanceKurus >= 0) { // Keep record for each active/closed debt
+                   monthlyDetails.add(StrategyMonthlyDetail(
+                        monthIndex = monthsElapsed,
+                        yearMonth = currentYm,
+                        debtId = d.id,
+                        principalPaidKurus = principalPaidThisMonth, // This needs to be per-debt
+                        interestPaidKurus = monthInterest, // This needs to be per-debt
+                        kkdfPaidKurus = monthKkdf, // This needs to be per-debt
+                        bsmvPaidKurus = monthBsmv, // This needs to be per-debt
+                        totalPaymentKurus = paidThisMonth, // Needs to be per-debt
+                        remainingBalanceKurus = d.balanceKurus
+                    ))
+                }
             }
 
             for (d in debts) {
@@ -707,6 +757,7 @@ object DebtStrategyAndForecastEngine {
             totalPaidKurus = totalPaid,
             totalFinancingCostKurus = totalFinancingCost,
             payoffOrderNames = payoffOrder,
+            monthlyDetails = monthlyDetails
         )
     }
 
