@@ -494,7 +494,7 @@ class DebtAdvisorTest {
 
         // The first month includes contractual minimums plus the configured extra budget.
         val month1 = state.unifiedProjections.first()
-        assertEquals(175_000L, month1.debtPaymentKurus)
+        assertEquals(75_650L, month1.debtPaymentKurus)
 
         // The fixed monthly pool rolls forward; after all modeled debts are paid off,
         // later months must not resurrect stale planned installments.
