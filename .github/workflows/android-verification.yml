@@ -40,5 +40,20 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Run unit tests and assemble debug APK
-        run: gradle --no-daemon testDebugUnitTest assembleDebug
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Create temporary debug signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Assemble debug APK
+        run: gradle --no-daemon assembleDebug
