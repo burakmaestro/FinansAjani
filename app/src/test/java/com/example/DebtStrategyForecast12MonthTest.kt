@@ -124,7 +124,7 @@ class DebtStrategyForecast12MonthTest {
         assertEquals(13_800L, small.principalPaidKurus)
         assertEquals(18_200L, large.principalPaidKurus)
         assertEquals(86_200L, small.remainingBalanceKurus)
-        assertEquals(183_800L, large.remainingBalanceKurus)
+        assertEquals(181_800L, large.remainingBalanceKurus)
         assertEquals(35_000L, firstMonth.sumOf { it.totalPaymentKurus })
     }
 
