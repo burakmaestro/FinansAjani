@@ -1,3 +1,27 @@
-# Default ignored files
-/shelf/
-/workspace.xml
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+**/build/
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+!.idea/codeStyles/
+!.idea/runConfigurations/
+
+# Local secrets and signing material
+.env
+.env.local
+.env.*.local
+debug.keystore
+*.jks
+*.keystore
+
+# OS / generated files
+.DS_Store
+Thumbs.db
+captures/
+shelf/
