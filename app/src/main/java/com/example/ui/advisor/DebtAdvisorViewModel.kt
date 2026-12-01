@@ -170,8 +170,14 @@ class DebtAdvisorViewModel(
                 .sumOf { it.totalPaymentKurus }
             // The strategy simulation already includes the modeled minimum/scheduled payments.
             // Use all per-debt rows for the month; never take only the first debt's row.
+            val hasExplicitDebtPaymentRules = base.rules.any { rule ->
+                !rule.isArchived && rule.isActive &&
+                    (rule.type == TransactionType.CARD_PAYMENT || rule.type == TransactionType.LOAN_PAYMENT)
+            }
             val canUseCompleteStrategyProjection =
-                comparison.avalancheSimulation != null && comparison.excludedIncompleteDebts.isEmpty()
+                comparison.avalancheSimulation != null &&
+                    comparison.excludedIncompleteDebts.isEmpty() &&
+                    !hasExplicitDebtPaymentRules
             val effectiveDebtPayment = if (canUseCompleteStrategyProjection) {
                 strategyPayments
             } else {
