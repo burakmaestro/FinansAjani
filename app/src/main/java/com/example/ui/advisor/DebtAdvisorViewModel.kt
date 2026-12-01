@@ -170,7 +170,7 @@ class DebtAdvisorViewModel(
                 .sumOf { it.totalPaymentKurus }
             // The strategy simulation already includes the modeled minimum/scheduled payments.
             // Use all per-debt rows for the month; never take only the first debt's row.
-            val effectiveDebtPayment = if (strategyPayments > 0L) {
+            val effectiveDebtPayment = if (comparison.avalancheSimulation != null) {
                 strategyPayments
             } else {
                 Math.addExact(row.loanInstallmentOutflowKurus, row.recurringCardPaymentOutflowKurus)
