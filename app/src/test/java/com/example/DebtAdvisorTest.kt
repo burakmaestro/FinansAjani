@@ -492,15 +492,16 @@ class DebtAdvisorTest {
         vm.setForecastHorizon(12)
         val state = withTimeout(10000) { vm.uiState.first { !it.isLoading && it.unifiedProjections.size == 12 } }
 
-        // Test 1: İlk ay için çift sayım yok
+        // The first month includes contractual minimums plus the configured extra budget.
         val month1 = state.unifiedProjections.first()
-        assertTrue(month1.debtPaymentKurus > 70_000L) 
-        assertTrue(month1.debtPaymentKurus < 80_000L)
+        assertEquals(75_650L, month1.debtPaymentKurus)
 
-        // Test 2: 6. aydan itibaren sadece kredi taksiti (50.000) kalmalı
-        for (i in 5..11) {
-            val row = state.unifiedProjections[i]
-            assertEquals(50_000L, row.debtPaymentKurus)
+        // The fixed monthly pool rolls forward; after all modeled debts are paid off,
+        // later months must not resurrect stale planned installments.
+        val payoffMonths = state.strategyComparison!!.avalancheSimulation!!.monthsToPayoff
+        assertTrue(payoffMonths in 1..12)
+        for (i in payoffMonths until 12) {
+            assertEquals(0L, state.unifiedProjections[i].debtPaymentKurus)
         }
     }
 

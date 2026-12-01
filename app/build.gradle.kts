@@ -69,7 +69,6 @@ android {
       all {
         it.systemProperty("user.language", "en")
         it.systemProperty("user.country", "US")
-        it.systemProperty("java.io.tmpdir", "C:\\tmp")
       }
     }
   }
