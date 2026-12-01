@@ -140,6 +140,7 @@ class DebtAdvisorViewModel(
             cards = base.cards,
             loans = base.loans,
             monthlyExtraBudgetKurus = safeExtra,
+            startYearMonth = currentYm,
         )
         val recommendations = DebtStrategyAndForecastEngine.generateRecommendations(
             liquidCashKurus = liquidCash,
@@ -159,14 +160,21 @@ class DebtAdvisorViewModel(
             cardInstallmentsByCard = cardInsts,
         )
 
-        val simulationDetails = comparison.avalancheSimulation?.monthlyDetails ?: emptyList()
+        val simulationDetails = comparison.avalancheSimulation?.monthlyDetails.orEmpty()
         var runningCashKurus = liquidCash
 
         val unifiedProjections = forecast.months.map { row ->
-            val strategyRow = simulationDetails.find { it.yearMonth == row.yearMonth }
-            val loanOutflow = row.loanInstallmentOutflowKurus
-            val cardOutflow = row.recurringCardPaymentOutflowKurus
-            val effectiveDebtPayment = strategyRow?.totalPaymentKurus ?: (loanOutflow + cardOutflow)
+            val strategyPayments = simulationDetails
+                .asSequence()
+                .filter { it.yearMonth == row.yearMonth }
+                .sumOf { it.totalPaymentKurus }
+            // The strategy simulation already includes the modeled minimum/scheduled payments.
+            // Use all per-debt rows for the month; never take only the first debt's row.
+            val effectiveDebtPayment = if (strategyPayments > 0L) {
+                strategyPayments
+            } else {
+                Math.addExact(row.loanInstallmentOutflowKurus, row.recurringCardPaymentOutflowKurus)
+            }
 
             val netDelta = row.recurringIncomeKurus - row.recurringCashExpenseKurus - effectiveDebtPayment
             runningCashKurus += netDelta
