@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-verification-${{ github.ref }}
+  group: android-verification-${{ github.repository }}
   cancel-in-progress: true
 
 jobs:
