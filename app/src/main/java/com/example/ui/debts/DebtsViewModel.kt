@@ -328,6 +328,8 @@ class DebtsViewModel(
                     contractualInterestRateBps = contractualBps,
                     minPaymentRateBps = minPaymentBps,
                     defaultInterestRateBps = defaultBps,
+                    kkdfRateBps = kkdfBps,
+                    bsmvRateBps = bsmvBps,
                 )
                 _formError.value = null
                 onSuccess()
@@ -634,6 +636,8 @@ class CardDetailViewModel(
                     contractualInterestRateBps = contractualBps,
                     minPaymentRateBps = minPaymentBps,
                     defaultInterestRateBps = defaultBps,
+                    kkdfRateBps = kkdfBps,
+                    bsmvRateBps = bsmvBps,
                 )
                 _actionError.value = null
                 onSuccess()

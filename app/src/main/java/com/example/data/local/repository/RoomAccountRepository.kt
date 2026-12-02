@@ -13,6 +13,7 @@ import com.example.domain.model.Account
 import com.example.domain.model.AccountType
 import com.example.domain.model.ApprovalChallenge
 import com.example.domain.model.ArchiveConfirmationReceipt
+import com.example.domain.model.DeleteConfirmationReceipt
 import com.example.domain.model.AuditActionType
 import com.example.domain.repository.AccountRepository
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +68,138 @@ class RoomAccountRepository(
                 createdAtMillis = now,
             )
             saved.toDomain()
+        }
+    }
+
+    override suspend fun updateAccount(
+        accountId: Long,
+        name: String,
+        accountType: AccountType,
+        isPrimary: Boolean,
+    ): Account {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) throw DomainValidationException("Hesap adı boş olamaz.")
+        val now = clockMillis()
+        return db.withTransaction {
+            val existing = accountDao.getById(accountId)
+                ?: throw DomainValidationException("Hesap bulunamadı: $accountId")
+            if (existing.isArchived) throw DomainValidationException("Arşivlenmiş hesap güncellenemez.")
+            val displacedPrimaryAccounts = if (isPrimary) {
+                accountDao.getActivePrimaryAccounts().filter { it.id != accountId }
+            } else {
+                emptyList()
+            }
+            if (isPrimary) accountDao.clearPrimaryFlags(now)
+            val updated = existing.copy(
+                name = trimmed,
+                accountType = accountType,
+                isPrimary = isPrimary,
+                updatedAtMillis = now,
+            )
+            accountDao.update(updated)
+            auditWriter.append(
+                entityType = ENTITY_ACCOUNT,
+                entityId = accountId,
+                actionType = AuditActionType.UPDATE,
+                summary = "Hesap güncellendi: ${updated.name}",
+                beforeSnapshotJson = snapshot(existing),
+                afterSnapshotJson = snapshot(updated),
+                createdAtMillis = now,
+            )
+            displacedPrimaryAccounts.forEach { previousPrimary ->
+                val changed = previousPrimary.copy(isPrimary = false, updatedAtMillis = now)
+                auditWriter.append(
+                    entityType = ENTITY_ACCOUNT,
+                    entityId = previousPrimary.id,
+                    actionType = AuditActionType.UPDATE,
+                    summary = "Ana hesap değiştirildi: ${previousPrimary.name}",
+                    beforeSnapshotJson = snapshot(previousPrimary),
+                    afterSnapshotJson = snapshot(changed),
+                    createdAtMillis = now,
+                )
+            }
+            updated.toDomain()
+        }
+    }
+
+    private suspend fun assertAccountDeletable(accountId: Long): AccountEntity {
+        val existing = accountDao.getById(accountId)
+            ?: throw DomainValidationException("Hesap bulunamadı: $accountId")
+        if (existing.isArchived) throw DomainValidationException("Arşivlenmiş hesap silinemez.")
+        val transactionCount = db.transactionDao().countAllForAccount(accountId)
+        if (transactionCount > 0) {
+            throw DomainValidationException("Bu hesaba bağlı $transactionCount işlem bulunduğu için silinemez. Bunun yerine arşivleyin.")
+        }
+        val recurringCount = db.recurringRuleDao().countAllForAccount(accountId)
+        if (recurringCount > 0) {
+            throw DomainValidationException("Bu hesaba bağlı $recurringCount tekrarlayan kural bulunduğu için silinemez. Önce kuralı kaldırın veya hesabı arşivleyin.")
+        }
+        return existing
+    }
+
+    override suspend fun prepareDeleteAccountChallenge(accountId: Long): ApprovalChallenge {
+        val existing = assertAccountDeletable(accountId)
+        return auditWriter.issueChallenge(
+            entityType = ENTITY_ACCOUNT,
+            entityId = accountId,
+            updatedAtMillis = existing.updatedAtMillis,
+            snapshotJson = snapshot(existing),
+            nowMillis = clockMillis(),
+        )
+    }
+
+    override suspend fun confirmDeleteAccount(receipt: DeleteConfirmationReceipt) {
+        if (receipt.challenge.entityType != ENTITY_ACCOUNT) {
+            throw UnconfirmedOperationException("Silme onay türü hesap ile uyuşmuyor.")
+        }
+        if (receipt.confirmedAtMillis > receipt.challenge.expiresAtMillis) {
+            throw PreviewIntegrityMismatchException("Silme onay süresi dolmuş.")
+        }
+        db.withTransaction {
+            val existing = assertAccountDeletable(receipt.challenge.entityId)
+            val currentDigest = Sha256Hasher.sha256Hex(
+                CanonicalSerializer.canonicalRecord(
+                    "entityType" to ENTITY_ACCOUNT,
+                    "entityId" to existing.id,
+                    "updatedAtMillis" to existing.updatedAtMillis,
+                    "snapshotJson" to snapshot(existing),
+                )
+            )
+            if (existing.updatedAtMillis != receipt.challenge.expectedUpdatedAtMillis ||
+                currentDigest != receipt.challenge.targetDigestSha256
+            ) {
+                throw PreviewIntegrityMismatchException("Hesap kaydı onay sırasında değişmiş.")
+            }
+            val promotedAccount = if (existing.isPrimary) {
+                accountDao.getFirstActiveExcluding(existing.id)
+            } else {
+                null
+            }
+            if (promotedAccount != null && !promotedAccount.isPrimary) {
+                val promoted = promotedAccount.copy(isPrimary = true, updatedAtMillis = receipt.confirmedAtMillis)
+                accountDao.update(promoted)
+                auditWriter.append(
+                    entityType = ENTITY_ACCOUNT,
+                    entityId = promoted.id,
+                    actionType = AuditActionType.UPDATE,
+                    summary = "Ana hesap devredildi: ${promoted.name}",
+                    beforeSnapshotJson = snapshot(promotedAccount),
+                    afterSnapshotJson = snapshot(promoted),
+                    createdAtMillis = receipt.confirmedAtMillis,
+                )
+            }
+            val deletedRows = accountDao.deleteById(existing.id)
+            if (deletedRows != 1) throw DomainValidationException("Hesap silinemedi: ${existing.id}")
+            auditWriter.append(
+                entityType = ENTITY_ACCOUNT,
+                entityId = existing.id,
+                actionType = AuditActionType.DELETE,
+                summary = "Hesap kullanıcı onayıyla silindi: ${existing.name}",
+                beforeSnapshotJson = snapshot(existing),
+                afterSnapshotJson = null,
+                approvalDigestSha256 = receipt.challenge.targetDigestSha256,
+                createdAtMillis = receipt.confirmedAtMillis,
+            )
         }
     }
 
@@ -142,6 +275,7 @@ class RoomAccountRepository(
         "openingBalanceKurus" to e.openingBalanceKurus,
         "openingBalanceDateEpochDay" to e.openingBalanceDateEpochDay,
         "currentBalanceKurus" to e.currentBalanceKurus,
+        "isPrimary" to e.isPrimary,
         "isArchived" to e.isArchived,
     )
 
