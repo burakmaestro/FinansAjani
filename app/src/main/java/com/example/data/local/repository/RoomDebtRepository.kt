@@ -831,6 +831,8 @@ class RoomDebtRepository(
         contractualInterestRateBps: Int?,
         minPaymentRateBps: Int?,
         defaultInterestRateBps: Int?,
+        kkdfRateBps: Int?,
+        bsmvRateBps: Int?,
     ): CreditCard {
         val now = clockMillis()
         return db.withTransaction {
@@ -847,6 +849,8 @@ class RoomDebtRepository(
                 contractualInterestRateBps = contractualInterestRateBps ?: existing.contractualInterestRateBps,
                 minPaymentRateBps = minPaymentRateBps ?: existing.minPaymentRateBps,
                 defaultInterestRateBps = defaultInterestRateBps ?: existing.defaultInterestRateBps,
+                kkdfRateBps = kkdfRateBps ?: existing.kkdfRateBps,
+                bsmvRateBps = bsmvRateBps ?: existing.bsmvRateBps,
                 updatedAtMillis = now,
             )
             val cardTxs = transactionDao.getActiveForCardChronological(cardId).map { it.toDomain() }

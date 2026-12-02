@@ -210,6 +210,8 @@ interface DebtRepository {
         contractualInterestRateBps: Int?,
         minPaymentRateBps: Int?,
         defaultInterestRateBps: Int?,
+        kkdfRateBps: Int? = null,
+        bsmvRateBps: Int? = null,
     ): CreditCard
 
     suspend fun prepareCardOpeningDebtChangeChallenge(cardId: Long): ApprovalChallenge

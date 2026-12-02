@@ -134,6 +134,27 @@ class DebtsViewModelEditTest {
     }
 
     @Test
+    fun editCard_persistsKkdfAndBsmvRates() = runBlocking {
+        val vm = DebtsViewModel(debtRepo)
+        vm.editCard(
+            cardId = cardId,
+            bankName = "Test Bank",
+            cardLimitText = null,
+            statementDayText = null,
+            dueDayText = null,
+            contractualRatePercentText = null,
+            kkdfPercentText = "15",
+            bsmvPercentText = "5",
+            minPaymentRatePercentText = null,
+            defaultRatePercentText = null,
+            onSuccess = {},
+        )
+        val updated = debtRepo.observeActiveCreditCards().first().first { it.id == cardId }
+        assertEquals(1_500, updated.taxParameters.kkdfRateBps)
+        assertEquals(500, updated.taxParameters.bsmvRateBps)
+    }
+
+    @Test
     fun deleteCard_throughDebtsViewModel_noValidationError() = runBlocking {
         val vm = DebtsViewModel(debtRepo)
         vm.deleteCard(cardId = cardId, onSuccess = {})
