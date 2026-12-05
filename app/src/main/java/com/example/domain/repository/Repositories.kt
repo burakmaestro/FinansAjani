@@ -39,6 +39,16 @@ interface AccountRepository {
         isPrimary: Boolean = false,
     ): Account
 
+    suspend fun updateAccount(
+        accountId: Long,
+        name: String,
+        accountType: AccountType,
+        isPrimary: Boolean,
+    ): Account
+
+    suspend fun prepareDeleteAccountChallenge(accountId: Long): ApprovalChallenge
+    suspend fun confirmDeleteAccount(receipt: DeleteConfirmationReceipt)
+
     suspend fun prepareArchiveChallenge(accountId: Long): ApprovalChallenge
     suspend fun confirmArchiveAccount(receipt: ArchiveConfirmationReceipt)
 }

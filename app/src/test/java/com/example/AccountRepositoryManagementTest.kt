@@ -5,6 +5,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.db.AppDatabase
 import com.example.data.local.repository.RoomAccountRepository
 import com.example.data.local.repository.RoomTransactionRepository
+import com.example.data.local.repository.RoomDebtRepository
+import com.example.data.local.repository.RoomAuditLogRepository
+import com.example.domain.model.AuditActionType
+import com.example.core.result.DomainValidationException
 import com.example.domain.model.AccountType
 import com.example.domain.model.DeleteConfirmationReceipt
 import com.example.domain.model.TransactionType
@@ -92,5 +96,59 @@ class AccountRepositoryManagementTest {
         }
         assertTrue(blocked)
         assertFalse(repository.observeActiveAccounts().first().none { it.id == accountId })
+    }
+
+    @Test
+    fun deleteAccountWithRecurringRules_isBlocked() = runBlocking {
+        val debtRepository = RoomDebtRepository(db) { 10_000L }
+        debtRepository.createRecurringRule(
+            title = "Kira",
+            type = TransactionType.CASH_EXPENSE,
+            category = "Konut",
+            amountKurus = 1_000_000L,
+            dayOfMonth = 1,
+            accountId = accountId,
+        )
+
+        var exceptionThrown = false
+        try {
+            repository.prepareDeleteAccountChallenge(accountId)
+        } catch (e: DomainValidationException) {
+            exceptionThrown = true
+        }
+        assertTrue(exceptionThrown)
+        assertTrue(repository.observeActiveAccounts().first().any { it.id == accountId })
+    }
+
+    @Test
+    fun deletePrimaryAccount_promotesNextActiveAccount() = runBlocking {
+        val secondaryAccount = repository.createAccount(
+            name = "Garanti",
+            accountType = AccountType.BANK_CHECKING,
+            openingBalanceKurus = 10_000L,
+            openingBalanceDateEpochDay = 20_000L,
+            isPrimary = false,
+        )
+
+        val challenge = repository.prepareDeleteAccountChallenge(accountId)
+        repository.confirmDeleteAccount(
+            DeleteConfirmationReceipt(challenge = challenge, confirmedAtMillis = 10_000L)
+        )
+
+        assertNull(repository.getAccountById(accountId))
+
+        val activeAccounts = repository.observeActiveAccounts().first()
+        assertEquals(1, activeAccounts.size)
+        val remainingAccount = activeAccounts.first()
+        assertEquals(secondaryAccount.id, remainingAccount.id)
+        assertTrue(remainingAccount.isPrimary)
+
+        val primaryAccounts = activeAccounts.filter { it.isPrimary }
+        assertEquals(1, primaryAccounts.size)
+
+        val auditRepository = RoomAuditLogRepository(db)
+        val auditLogs = auditRepository.getAllLogsAscending()
+        assertTrue(auditLogs.any { it.actionType == AuditActionType.DELETE && it.entityId == accountId })
+        assertTrue(auditLogs.any { it.actionType == AuditActionType.UPDATE && it.entityId == secondaryAccount.id })
     }
 }
