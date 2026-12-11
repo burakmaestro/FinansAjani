@@ -43,6 +43,12 @@ interface AccountDao {
 
     @Query("UPDATE accounts SET isPrimary = 0, updatedAtMillis = :nowMillis WHERE isArchived = 0 AND isPrimary = 1")
     suspend fun clearPrimaryFlags(nowMillis: Long)
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :accountId AND isArchived = 0")
+    suspend fun countActiveTransactionsForAccount(accountId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM recurring_rules WHERE accountId = :accountId AND isArchived = 0")
+    suspend fun countActiveRecurringRulesForAccount(accountId: Long)
 }
 
 @Dao
