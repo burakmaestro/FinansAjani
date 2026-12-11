@@ -31,6 +31,12 @@ interface AccountDao {
 
     @Update
     suspend fun update(entity: AccountEntity)
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :accountId AND isArchived = 0")
+    suspend fun countActiveTransactionsForAccount(accountId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM recurring_rules WHERE accountId = :accountId AND isArchived = 0")
+    suspend fun countActiveRecurringRulesForAccount(accountId: Long): Int
 }
 
 @Dao
