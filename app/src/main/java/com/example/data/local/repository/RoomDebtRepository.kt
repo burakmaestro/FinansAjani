@@ -952,6 +952,9 @@ class RoomDebtRepository(
         if (existing.isArchived) {
             throw DomainValidationException("Arşivlenmiş kredi kartı silinemez.")
         }
+        if (existing.totalDebtKurus > 0L || existing.openingDebtKurus > 0L) {
+            throw DomainValidationException("Borcu olan kredi kartı silinemez. Önce borcu kapatın veya bu kartı arşivleyin.")
+        }
 
         val txCount = transactionDao.countAllForCard(cardId)
         if (txCount > 0) {
