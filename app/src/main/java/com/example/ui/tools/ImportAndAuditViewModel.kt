@@ -1,5 +1,9 @@
 package com.example.ui.tools
 
+import android.net.Uri
+import com.example.core.backup.DatabaseBackupManager
+import com.example.data.local.db.AppDatabase
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.domain.ledger.AuditChainVerificationResult
@@ -27,6 +31,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class BackupWorkflowState(
+    val isWorking: Boolean = false,
+    val successMessage: String? = null,
+    val sha256: String? = null,
+    val error: String? = null,
+)
+
+
 data class ImportWorkflowState(
     val isWorking: Boolean = false,
     val preview: ImportPreview? = null,
@@ -51,6 +63,8 @@ class ImportAndAuditViewModel(
     private val auditLogRepository: AuditLogRepository,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val todayProvider: () -> Long = { todayEpochDay() },
+    private val databaseBackupManager: DatabaseBackupManager? = null,
+    private val database: AppDatabase? = null,
     accountRepository: AccountRepository? = null,
     debtRepository: DebtRepository? = null,
     transactionRepository: TransactionRepository? = null,
@@ -58,6 +72,9 @@ class ImportAndAuditViewModel(
 
     private val _importState = MutableStateFlow(ImportWorkflowState())
     val importState: StateFlow<ImportWorkflowState> = _importState.asStateFlow()
+
+    private val _backupState = MutableStateFlow(BackupWorkflowState())
+    val backupState: StateFlow<BackupWorkflowState> = _backupState.asStateFlow()
 
     private val _chainVerification = MutableStateFlow<AuditChainVerificationResult?>(null)
     val chainVerification: StateFlow<AuditChainVerificationResult?> = _chainVerification.asStateFlow()
@@ -103,8 +120,86 @@ class ImportAndAuditViewModel(
         _importState.value = _importState.value.copy(error = null)
     }
 
+    fun clearBackupMessage() {
+        _backupState.value = BackupWorkflowState()
+    }
+
     fun discardPreview() {
         _importState.value = _importState.value.copy(preview = null, error = null)
+    }
+
+    fun restoreBackup(sourceUri: Uri) {
+        val manager = databaseBackupManager
+        val db = database
+        if (manager == null || db == null) {
+            _backupState.value = _backupState.value.copy(error = "Yedekleme yöneticisi veya veritabanı bulunamadı.")
+            return
+        }
+
+        viewModelScope.launch {
+            _backupState.value = _backupState.value.copy(isWorking = true, error = null, successMessage = null)
+            try {
+                when (val result = manager.restoreBackup(db, sourceUri)) {
+                    is DatabaseBackupManager.RestoreResult.Success -> {
+                        _backupState.value = BackupWorkflowState(
+                            isWorking = false,
+                            successMessage = "Veritabanı yedekten başarıyla geri yüklendi (SHA-256: ${result.sha256.take(16)}...). Lütfen ekranı yenileyin.",
+                            sha256 = result.sha256,
+                        )
+                    }
+                    is DatabaseBackupManager.RestoreResult.Error -> {
+                        _backupState.value = BackupWorkflowState(
+                            isWorking = false,
+                            error = result.message,
+                        )
+                    }
+                }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                _backupState.value = BackupWorkflowState(
+                    isWorking = false,
+                    error = t.message ?: "Geri yükleme sırasında bir hata oluştu.",
+                )
+            }
+        }
+    }
+
+    fun createBackup(destinationUri: Uri) {
+        val manager = databaseBackupManager
+        val db = database
+        if (manager == null || db == null) {
+            _backupState.value = BackupWorkflowState(error = "Yedekleme yöneticisi veya veritabanı bulunamadı.")
+            return
+        }
+
+        viewModelScope.launch {
+            _backupState.value = BackupWorkflowState(isWorking = true)
+            try {
+                when (val result = manager.createBackup(db, destinationUri)) {
+                    is DatabaseBackupManager.BackupResult.Success -> {
+                        _backupState.value = BackupWorkflowState(
+                            isWorking = false,
+                            successMessage = "Yedek başarıyla oluşturuldu.",
+                            sha256 = result.sha256,
+                        )
+                    }
+                    is DatabaseBackupManager.BackupResult.Error -> {
+                        _backupState.value = BackupWorkflowState(
+                            isWorking = false,
+                            error = result.message,
+                        )
+                    }
+                }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                _backupState.value = BackupWorkflowState(
+                    isWorking = false,
+                    error = t.message ?: "Yedek oluşturulurken bir hata oluştu.",
+                )
+            }
+        }
     }
 
     fun prepareCsvPreview(

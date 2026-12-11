@@ -41,6 +41,20 @@ class TryMoneyParserFormatterTest {
     }
 
     @Test
+    fun `verifies core mathematical rules for MoneyTextField raw input interpretation`() {
+        // Rule 1: No comma = Full Lira (e.g., 17099 -> 17.099,00 TL -> 1.709.900 kuruş)
+        assertEquals(1_709_900L, TryMoneyParser.parseToKurus("17099"))
+        assertEquals(1_709_900L, TryMoneyParser.parseToKurus("17.099"))
+
+        // Rule 2: With comma = Lira and Cents (e.g., 17099,10 -> 17.099,10 TL -> 1.709.910 kuruş)
+        assertEquals(1_709_910L, TryMoneyParser.parseToKurus("17099,10"))
+        assertEquals(1_709_910L, TryMoneyParser.parseToKurus("17.099,10"))
+
+        // Intermediate states (e.g., "17099,") -> parsed correctly or as 1709900L
+        assertEquals(1_709_900L, TryMoneyParser.parseToKurus("17099,"))
+    }
+
+    @Test
     fun `formats kurus amounts in Turkish TRY format`() {
         assertEquals("2.570,64 ₺", TryMoneyFormatter.format(257064L))
         assertEquals("84.150,00 ₺", TryMoneyFormatter.format(8415000L))
