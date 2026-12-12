@@ -90,7 +90,7 @@ class AccountRepositoryManagementTest {
             DeleteConfirmationReceipt(challenge = challenge, confirmedAtMillis = 10_000L)
         )
 
-        assertNull(repository.getAccountById(accountId))
+        assertTrue(repository.getAccountById(accountId)!!.isArchived)
         val remainingAccounts = repository.observeActiveAccounts().first()
         assertEquals(1, remainingAccounts.size)
         assertEquals(secondaryAccount.id, remainingAccounts.single().id)
@@ -207,7 +207,7 @@ class AccountRepositoryManagementTest {
             DeleteConfirmationReceipt(challenge = challenge, confirmedAtMillis = 10_000L)
         )
 
-        assertNull(repository.getAccountById(accountId))
+        assertTrue(repository.getAccountById(accountId)!!.isArchived)
         val activeAccounts = repository.observeActiveAccounts().first()
         assertEquals(1, activeAccounts.size)
         assertEquals(secondaryAccount.id, activeAccounts.single().id)
