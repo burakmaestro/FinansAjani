@@ -144,7 +144,7 @@ class RoomAccountRepository(
     override suspend fun prepareDeleteAccountChallenge(accountId: Long): ApprovalChallenge {
         val existing = assertAccountDeletable(accountId)
         return auditWriter.issueChallenge(
-            entityType = ENTITY_ACCOUNT,
+            entityType = ENTITY_ACCOUNT_DELETE,
             entityId = accountId,
             updatedAtMillis = existing.updatedAtMillis,
             snapshotJson = snapshot(existing),
@@ -153,7 +153,7 @@ class RoomAccountRepository(
     }
 
     override suspend fun confirmDeleteAccount(receipt: DeleteConfirmationReceipt) {
-        if (receipt.challenge.entityType != ENTITY_ACCOUNT) {
+        if (receipt.challenge.entityType != ENTITY_ACCOUNT_DELETE) {
             throw UnconfirmedOperationException("Silme onay türü hesap ile uyuşmuyor.")
         }
         if (receipt.confirmedAtMillis > receipt.challenge.expiresAtMillis) {
@@ -163,7 +163,7 @@ class RoomAccountRepository(
             val existing = assertAccountDeletable(receipt.challenge.entityId)
             val currentDigest = Sha256Hasher.sha256Hex(
                 CanonicalSerializer.canonicalRecord(
-                    "entityType" to ENTITY_ACCOUNT,
+                    "entityType" to ENTITY_ACCOUNT_DELETE,
                     "entityId" to existing.id,
                     "updatedAtMillis" to existing.updatedAtMillis,
                     "snapshotJson" to snapshot(existing),
@@ -177,7 +177,7 @@ class RoomAccountRepository(
             val deletedRows = accountDao.deleteById(existing.id)
             if (deletedRows != 1) throw DomainValidationException("Hesap silinemedi: ${existing.id}")
             auditWriter.append(
-                entityType = ENTITY_ACCOUNT,
+                entityType = ENTITY_ACCOUNT_DELETE,
                 entityId = existing.id,
                 actionType = AuditActionType.DELETE,
                 summary = "Hesap kullanıcı onayıyla silindi: ${existing.name}",
