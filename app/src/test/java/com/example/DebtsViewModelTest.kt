@@ -291,6 +291,10 @@ class DebtsViewModelTest {
         withTimeout(5_000) {
             debtRepo.observeActiveLoans().first { list -> list.none { it.id == loan.id } }
         }
+        // Room Flow can publish deletion before the ViewModel success callback runs.
+        withTimeout(5_000) {
+            while (!deleted) kotlinx.coroutines.delay(10)
+        }
         assertTrue(deleted)
         assertNull(db.loanDao().getById(loan.id))
         assertTrue(db.loanInstallmentDao().getAllForLoan(loan.id).isEmpty())
