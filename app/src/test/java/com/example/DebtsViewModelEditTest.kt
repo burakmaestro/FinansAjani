@@ -156,9 +156,23 @@ class DebtsViewModelEditTest {
 
     @Test
     fun deleteCard_throughDebtsViewModel_noValidationError() = runBlocking {
+        // Deletion is permitted only for an empty card with no linked history.
+        val emptyCardId = debtRepo.createCreditCard(
+            bankName = "Empty Test Card",
+            cardLimitKurus = 5_000L,
+            openingDebtKurus = 0L,
+            openingDebtDateEpochDay = 20_000,
+            availableLimitKurus = 5_000L,
+            taxParameters = TaxParameters(),
+        ).id
         val vm = DebtsViewModel(debtRepo, fixedClock)
-        vm.deleteCard(cardId = cardId, onSuccess = {})
+        var successCalled = false
+
+        vm.deleteCard(cardId = emptyCardId) { successCalled = true }
+
         assertNull(vm.formError.value)
+        assertTrue(successCalled)
+        assertTrue(debtRepo.observeActiveCreditCards().first().none { it.id == emptyCardId })
     }
 
     @Test
