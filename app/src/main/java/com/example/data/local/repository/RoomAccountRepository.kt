@@ -174,17 +174,23 @@ class RoomAccountRepository(
             ) {
                 throw PreviewIntegrityMismatchException("Hesap kaydı onay sırasında değişmiş.")
             }
-            val deletedRows = accountDao.deleteById(existing.id)
-            if (deletedRows != 1) throw DomainValidationException("Hesap silinemedi: ${existing.id}")
+            val now = receipt.confirmedAtMillis
+            val archived = existing.copy(
+                isArchived = true,
+                archivedAtMillis = now,
+                archiveReason = null,
+                updatedAtMillis = now,
+            )
+            accountDao.update(archived)
             auditWriter.append(
-                entityType = ENTITY_ACCOUNT_DELETE,
+                entityType = ENTITY_ACCOUNT,
                 entityId = existing.id,
                 actionType = AuditActionType.DELETE,
                 summary = "Hesap kullanıcı onayıyla silindi: ${existing.name}",
                 beforeSnapshotJson = snapshot(existing),
                 afterSnapshotJson = null,
                 approvalDigestSha256 = receipt.challenge.targetDigestSha256,
-                createdAtMillis = receipt.confirmedAtMillis,
+                createdAtMillis = now,
             )
         }
     }
