@@ -139,6 +139,20 @@ class AccountRepositoryManagementTest {
         assertTrue(primaryDeletionBlocked)
         assertTrue(repository.getAccountById(accountId)!!.isPrimary)
 
+        var primaryDemotionBlocked = false
+        try {
+            repository.updateAccount(
+                accountId = accountId,
+                name = "Yapı Kredi",
+                accountType = AccountType.BANK_CHECKING,
+                isPrimary = false,
+            )
+        } catch (_: DomainValidationException) {
+            primaryDemotionBlocked = true
+        }
+        assertTrue(primaryDemotionBlocked)
+        assertTrue(repository.getAccountById(accountId)!!.isPrimary)
+
         repository.updateAccount(
             accountId = secondaryAccount.id,
             name = secondaryAccount.name,
