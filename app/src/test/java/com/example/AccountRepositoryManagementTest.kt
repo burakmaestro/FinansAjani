@@ -9,6 +9,7 @@ import com.example.data.local.repository.RoomDebtRepository
 import com.example.data.local.repository.RoomAuditLogRepository
 import com.example.domain.model.AuditActionType
 import com.example.core.result.DomainValidationException
+import com.example.core.result.UnconfirmedOperationException
 import com.example.domain.model.AccountType
 import com.example.domain.model.DeleteConfirmationReceipt
 import com.example.domain.model.TransactionType
@@ -136,6 +137,25 @@ class AccountRepositoryManagementTest {
         }
         assertTrue(exceptionThrown)
         assertTrue(repository.observeActiveAccounts().first().any { it.id == accountId })
+    }
+
+
+    @Test
+    fun deleteAccount_rejectsArchiveChallenge() = runBlocking {
+        val archiveChallenge = repository.prepareArchiveChallenge(accountId)
+        var rejected = false
+        try {
+            repository.confirmDeleteAccount(
+                DeleteConfirmationReceipt(
+                    challenge = archiveChallenge,
+                    confirmedAtMillis = 10_000L,
+                )
+            )
+        } catch (_: UnconfirmedOperationException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+        assertTrue(repository.getAccountById(accountId) != null)
     }
 
     @Test
