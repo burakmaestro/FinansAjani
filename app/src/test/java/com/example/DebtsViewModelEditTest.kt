@@ -156,7 +156,7 @@ class DebtsViewModelEditTest {
 
     @Test
     fun deleteCard_throughDebtsViewModel_noValidationError() = runBlocking {
-        val vm = DebtsViewModel(debtRepo)
+        val vm = DebtsViewModel(debtRepo, fixedClock)
         vm.deleteCard(cardId = cardId, onSuccess = {})
         assertNull(vm.formError.value)
     }
