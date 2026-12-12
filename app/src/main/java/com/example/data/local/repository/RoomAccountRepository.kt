@@ -84,6 +84,9 @@ class RoomAccountRepository(
             val existing = accountDao.getById(accountId)
                 ?: throw DomainValidationException("Hesap bulunamadı: $accountId")
             if (existing.isArchived) throw DomainValidationException("Arşivlenmiş hesap güncellenemez.")
+            if (existing.isPrimary && !isPrimary) {
+                throw DomainValidationException("Ana hesap doğrudan kaldırılamaz. Önce başka bir hesabı ana hesap olarak seçin.")
+            }
             val displacedPrimaryAccounts = if (isPrimary) {
                 accountDao.getActivePrimaryAccounts().filter { it.id != accountId }
             } else {
