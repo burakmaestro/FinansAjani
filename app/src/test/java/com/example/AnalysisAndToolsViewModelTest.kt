@@ -156,24 +156,22 @@ class AnalysisAndToolsViewModelTest {
         val loaded = withTimeout(5_000) { vm.transactions.first { it.any { tx -> tx.id == loanTx.id } } }
         assertEquals(DataPrecision.NONE, loaded.first().breakdownPrecision)
 
-        var verified = false
+        val verified = kotlinx.coroutines.CompletableDeferred<Unit>()
         // Mismatched breakdown (700 + 200 + 10 + 10 = 920 != 1000) must fail
-        vm.verifyLoanPaymentBreakdown(loanTx.id, 100_000L, "700", "200", "10", "10") { verified = true }
+        vm.verifyLoanPaymentBreakdown(loanTx.id, 100_000L, "700", "200", "10", "10") { verified.complete(Unit) }
         assertTrue(!verified)
         assertNotNull(vm.actionError.value)
 
         // Exact sum (700 + 230,77 + 34,62 + 34,61 = 1000) succeeds
-        vm.verifyLoanPaymentBreakdown(loanTx.id, 100_000L, "700", "230,77", "34,62", "34,61") { verified = true }
+        vm.verifyLoanPaymentBreakdown(loanTx.id, 100_000L, "700", "230,77", "34,62", "34,61") { verified.complete(Unit) }
         val updatedList = withTimeout(5_000) {
             vm.transactions.first { list ->
                 list.firstOrNull { it.id == loanTx.id }?.breakdownPrecision == DataPrecision.VERIFIED_EXACT
             }
         }
         // Room Flow can publish the committed row before the ViewModel success callback runs.
-        withTimeout(5_000) {
-            while (!verified) kotlinx.coroutines.delay(10)
-        }
-        assertTrue(verified)
+        withTimeout(5_000) { verified.await() }
+        assertTrue(verified.isCompleted)
         assertNull(vm.actionError.value)
         assertEquals(70_000L, updatedList.first().exactBreakdown?.principalKurus)
 
