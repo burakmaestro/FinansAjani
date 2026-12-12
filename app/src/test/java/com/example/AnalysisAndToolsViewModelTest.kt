@@ -169,6 +169,10 @@ class AnalysisAndToolsViewModelTest {
                 list.firstOrNull { it.id == loanTx.id }?.breakdownPrecision == DataPrecision.VERIFIED_EXACT
             }
         }
+        // Room Flow can publish the committed row before the ViewModel success callback runs.
+        withTimeout(5_000) {
+            while (!verified) kotlinx.coroutines.delay(10)
+        }
         assertTrue(verified)
         assertNull(vm.actionError.value)
         assertEquals(70_000L, updatedList.first().exactBreakdown?.principalKurus)
