@@ -121,7 +121,7 @@ class AccountRepositoryManagementTest {
     }
 
     @Test
-    fun deletePrimaryAccount_promotesNextActiveAccount() = runBlocking {
+    fun primaryAccountMustBeTransferredBeforeDeletion() = runBlocking {
         val secondaryAccount = repository.createAccount(
             name = "Garanti",
             accountType = AccountType.BANK_CHECKING,
@@ -130,21 +130,36 @@ class AccountRepositoryManagementTest {
             isPrimary = false,
         )
 
+        var primaryDeletionBlocked = false
+        try {
+            repository.prepareDeleteAccountChallenge(accountId)
+        } catch (_: DomainValidationException) {
+            primaryDeletionBlocked = true
+        }
+        assertTrue(primaryDeletionBlocked)
+        assertTrue(repository.getAccountById(accountId)!!.isPrimary)
+
+        repository.updateAccount(
+            accountId = secondaryAccount.id,
+            name = secondaryAccount.name,
+            accountType = secondaryAccount.accountType,
+            isPrimary = true,
+        )
+
+        val formerPrimary = repository.getAccountById(accountId)!!
+        assertFalse(formerPrimary.isPrimary)
+        assertTrue(repository.getAccountById(secondaryAccount.id)!!.isPrimary)
+
         val challenge = repository.prepareDeleteAccountChallenge(accountId)
         repository.confirmDeleteAccount(
             DeleteConfirmationReceipt(challenge = challenge, confirmedAtMillis = 10_000L)
         )
 
         assertNull(repository.getAccountById(accountId))
-
         val activeAccounts = repository.observeActiveAccounts().first()
         assertEquals(1, activeAccounts.size)
-        val remainingAccount = activeAccounts.first()
-        assertEquals(secondaryAccount.id, remainingAccount.id)
-        assertTrue(remainingAccount.isPrimary)
-
-        val primaryAccounts = activeAccounts.filter { it.isPrimary }
-        assertEquals(1, primaryAccounts.size)
+        assertEquals(secondaryAccount.id, activeAccounts.single().id)
+        assertTrue(activeAccounts.single().isPrimary)
 
         val auditRepository = RoomAuditLogRepository(db)
         val auditLogs = auditRepository.getAllLogsAscending()
