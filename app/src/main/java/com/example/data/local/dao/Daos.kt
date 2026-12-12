@@ -31,6 +31,24 @@ interface AccountDao {
 
     @Update
     suspend fun update(entity: AccountEntity)
+
+    @Query("DELETE FROM accounts WHERE id = :accountId")
+    suspend fun deleteById(accountId: Long): Int
+
+    @Query("SELECT * FROM accounts WHERE isArchived = 0 AND isPrimary = 1")
+    suspend fun getActivePrimaryAccounts(): List<AccountEntity>
+
+    @Query("SELECT * FROM accounts WHERE isArchived = 0 AND id != :excludedId ORDER BY id ASC LIMIT 1")
+    suspend fun getFirstActiveExcluding(excludedId: Long): AccountEntity?
+
+    @Query("UPDATE accounts SET isPrimary = 0, updatedAtMillis = :nowMillis WHERE isArchived = 0 AND isPrimary = 1")
+    suspend fun clearPrimaryFlags(nowMillis: Long)
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :accountId AND isArchived = 0")
+    suspend fun countActiveTransactionsForAccount(accountId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM recurring_rules WHERE accountId = :accountId AND isArchived = 0")
+    suspend fun countActiveRecurringRulesForAccount(accountId: Long): Int
 }
 
 @Dao
@@ -52,6 +70,9 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE loanId = :loanId AND isArchived = 0 ORDER BY effectiveDateEpochDay ASC, recordedAtMillis ASC, id ASC")
     suspend fun getActiveForLoanChronological(loanId: Long): List<TransactionEntity>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :accountId")
+    suspend fun countAllForAccount(accountId: Long): Int
 
     @Query("SELECT COUNT(*) FROM transactions WHERE loanId = :loanId")
     suspend fun countAllForLoan(loanId: Long): Int
@@ -205,6 +226,9 @@ interface RecurringRuleDao {
 
     @Update
     suspend fun update(entity: RecurringRuleEntity)
+
+    @Query("SELECT COUNT(*) FROM recurring_rules WHERE accountId = :accountId")
+    suspend fun countAllForAccount(accountId: Long): Int
 
     @Query("SELECT COUNT(*) FROM recurring_rules WHERE cardId = :cardId")
     suspend fun countAllForCard(cardId: Long): Int

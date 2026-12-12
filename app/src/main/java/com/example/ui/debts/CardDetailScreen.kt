@@ -63,6 +63,8 @@ fun CardDetailScreen(
     var showInstallmentDialog by rememberSaveable { mutableStateOf(false) }
     var allocatePaymentTxId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showArchiveDialog by rememberSaveable { mutableStateOf(false) }
+    var showEditDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
         Row(
@@ -81,14 +83,20 @@ fun CardDetailScreen(
                 )
             }
             if (state.card != null) {
-                IconButton(
-                    onClick = { viewModel.clearError(); showArchiveDialog = true },
-                    modifier = Modifier.minimumInteractiveComponentSize().testTag("archive_card_button"),
-                ) {
-                    Icon(Icons.Outlined.Archive, contentDescription = "Kartı arşivle")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { viewModel.clearError(); showEditDialog = true }) { Text("Düzenle") }
+                    TextButton(onClick = { viewModel.clearError(); showDeleteDialog = true }) { Text("Sil") }
+                    IconButton(
+                        onClick = { viewModel.clearError(); showArchiveDialog = true },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("archive_card_button"),
+                    ) {
+                        Icon(Icons.Outlined.Archive, contentDescription = "Kartı arşivle")
+                    }
                 }
             }
         }
+
+        actionError?.let { Text(it, modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
 
         if (state.isLoading) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -255,6 +263,44 @@ fun CardDetailScreen(
             )
         }
     }
+    if (showEditDialog) {
+        state.card?.let { card ->
+            EditCreditCardDialog(
+                card = card,
+                error = actionError,
+                onDismiss = { showEditDialog = false },
+                onSave = { bank, limit, statementDay, dueDay, contractual, kkdf, bsmv, minimum, defaultRate ->
+                    viewModel.editCard(
+                        bankName = bank,
+                        cardLimitText = limit,
+                        statementDayText = statementDay,
+                        dueDayText = dueDay,
+                        contractualRatePercentText = contractual,
+                        kkdfPercentText = kkdf,
+                        bsmvPercentText = bsmv,
+                        minPaymentRatePercentText = minimum,
+                        defaultRatePercentText = defaultRate,
+                    ) { showEditDialog = false }
+                },
+            )
+        }
+    }
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Kredi kartı silinsin mi?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Kart yalnızca işlem, ekstre, taksit veya tekrarlayan kural bağlantısı yoksa silinebilir. Bağlantılı finansal kayıtlar korunur; silme engellenirse arşivleme seçeneğini kullanın.")
+                    actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.deleteCard { showDeleteDialog = false; onBack() } }) { Text("Sil") }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text("Vazgeç") } },
+        )
+    }
     if (showArchiveDialog) {
         ArchiveConfirmDialog(
             title = "Kartı Arşivle",
@@ -263,6 +309,66 @@ fun CardDetailScreen(
             onConfirm = { reason -> viewModel.archiveCard(reason) { showArchiveDialog = false; onBack() } },
         )
     }
+}
+
+@Composable
+private fun EditCreditCardDialog(
+    card: com.example.domain.model.CreditCard,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String, String, String, String, String, String) -> Unit,
+) {
+    fun percentText(bps: Int?): String = bps?.let { "${it / 100}.${(it % 100).toString().padStart(2, '0')}" } ?: ""
+    var bank by rememberSaveable { mutableStateOf(card.bankName) }
+    var limit by rememberSaveable { mutableStateOf("${card.cardLimitKurus / 100}.${(card.cardLimitKurus % 100).toString().padStart(2, '0')}") }
+    var statementDay by rememberSaveable { mutableStateOf(card.statementDay?.toString() ?: "") }
+    var dueDay by rememberSaveable { mutableStateOf(card.dueDay?.toString() ?: "") }
+    var contractual by rememberSaveable { mutableStateOf(percentText(card.contractualInterestRateBps)) }
+    var kkdf by rememberSaveable { mutableStateOf(percentText(card.taxParameters.kkdfRateBps)) }
+    var bsmv by rememberSaveable { mutableStateOf(percentText(card.taxParameters.bsmvRateBps)) }
+    var minimum by rememberSaveable { mutableStateOf(percentText(card.minPaymentRateBps)) }
+    var defaultRate by rememberSaveable { mutableStateOf(percentText(card.defaultInterestRateBps)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Kredi kartını düzenle") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardEditField(bank, "Banka / kart adı", { bank = it })
+                CardEditField(limit, "Kart limiti (₺)", { limit = it }, KeyboardType.Decimal)
+                CardEditField(statementDay, "Ekstre kesim günü", { statementDay = it }, KeyboardType.Number)
+                CardEditField(dueDay, "Son ödeme günü", { dueDay = it }, KeyboardType.Number)
+                CardEditField(contractual, "Akdi faiz (%)", { contractual = it }, KeyboardType.Decimal)
+                CardEditField(defaultRate, "Gecikme faizi (%)", { defaultRate = it }, KeyboardType.Decimal)
+                CardEditField(minimum, "Asgari ödeme (%)", { minimum = it }, KeyboardType.Decimal)
+                CardEditField(kkdf, "KKDF (%)", { kkdf = it }, KeyboardType.Decimal)
+                CardEditField(bsmv, "BSMV (%)", { bsmv = it }, KeyboardType.Decimal)
+                Text("Ekstre, taksit ve ödeme geçmişi korunur.", style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(bank, limit, statementDay, dueDay, contractual, kkdf, bsmv, minimum, defaultRate) }) { Text("Kaydet") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+    )
+}
+
+@Composable
+private fun CardEditField(
+    value: String,
+    label: String,
+    onValueChange: (String) -> Unit,
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

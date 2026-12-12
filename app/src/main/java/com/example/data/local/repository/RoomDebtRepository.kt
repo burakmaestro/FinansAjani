@@ -831,6 +831,8 @@ class RoomDebtRepository(
         contractualInterestRateBps: Int?,
         minPaymentRateBps: Int?,
         defaultInterestRateBps: Int?,
+        kkdfRateBps: Int?,
+        bsmvRateBps: Int?,
     ): CreditCard {
         val now = clockMillis()
         return db.withTransaction {
@@ -847,6 +849,8 @@ class RoomDebtRepository(
                 contractualInterestRateBps = contractualInterestRateBps ?: existing.contractualInterestRateBps,
                 minPaymentRateBps = minPaymentRateBps ?: existing.minPaymentRateBps,
                 defaultInterestRateBps = defaultInterestRateBps ?: existing.defaultInterestRateBps,
+                kkdfRateBps = kkdfRateBps ?: existing.kkdfRateBps,
+                bsmvRateBps = bsmvRateBps ?: existing.bsmvRateBps,
                 updatedAtMillis = now,
             )
             val cardTxs = transactionDao.getActiveForCardChronological(cardId).map { it.toDomain() }
@@ -947,6 +951,9 @@ class RoomDebtRepository(
             ?: throw DomainValidationException("Kredi kartı bulunamadı: $cardId")
         if (existing.isArchived) {
             throw DomainValidationException("Arşivlenmiş kredi kartı silinemez.")
+        }
+        if (existing.totalDebtKurus > 0L || existing.openingDebtKurus > 0L) {
+            throw DomainValidationException("Borcu olan kredi kartı silinemez. Önce borcu kapatın veya bu kartı arşivleyin.")
         }
 
         val txCount = transactionDao.countAllForCard(cardId)

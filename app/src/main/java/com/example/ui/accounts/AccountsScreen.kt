@@ -26,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.domain.model.Account
 import com.example.domain.model.AccountType
 import com.example.ui.common.label
 import com.example.ui.common.toMoneyText
@@ -43,6 +45,10 @@ fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) 
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val formError by viewModel.formError.collectAsStateWithLifecycle()
     var showDialog by rememberSaveable { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<Account?>(null) }
+    var deletingAccount by remember { mutableStateOf<Account?>(null) }
+    var archivingAccount by remember { mutableStateOf<Account?>(null) }
+    var archiveReason by rememberSaveable { mutableStateOf("") }
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -77,11 +83,18 @@ fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) 
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            account.currentBalanceKurus.toMoneyText(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                account.currentBalanceKurus.toMoneyText(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { viewModel.clearError(); editingAccount = account }) { Text("Düzenle") }
+                                TextButton(onClick = { viewModel.clearError(); deletingAccount = account }) { Text("Sil") }
+                                TextButton(onClick = { viewModel.clearError(); archiveReason = ""; archivingAccount = account }) { Text("Arşivle") }
+                            }
+                        }
                     }
                 }
             }
@@ -101,6 +114,109 @@ fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) 
             },
         )
     }
+
+    editingAccount?.let { account ->
+        EditAccountDialog(
+            account = account,
+            error = formError,
+            onDismiss = { editingAccount = null },
+            onSave = { name, type, primary ->
+                viewModel.updateAccount(account.id, name, type, primary) { editingAccount = null }
+            },
+        )
+    }
+
+    archivingAccount?.let { account ->
+        AlertDialog(
+            onDismissRequest = { archivingAccount = null },
+            title = { Text("Hesabı arşivle") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${account.name} hesabı listeden kaldırılır; geçmiş finansal kayıtları korunur.")
+                    OutlinedTextField(
+                        value = archiveReason,
+                        onValueChange = { archiveReason = it },
+                        label = { Text("Arşivleme nedeni") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.archiveAccount(account.id, archiveReason) { archivingAccount = null }
+                }) { Text("Arşivle") }
+            },
+            dismissButton = { TextButton(onClick = { archivingAccount = null }) { Text("Vazgeç") } },
+        )
+    }
+
+    deletingAccount?.let { account ->
+        AlertDialog(
+            onDismissRequest = { deletingAccount = null },
+            title = { Text("Hesap silinsin mi?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${account.name} hesabı yalnızca bağlı işlem veya tekrarlayan kural yoksa silinebilir. Finansal geçmiş varsa silme engellenir.")
+                    formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteAccount(account.id) { deletingAccount = null }
+                }) { Text("Sil") }
+            },
+            dismissButton = { TextButton(onClick = { deletingAccount = null }) { Text("Vazgeç") } },
+        )
+    }
+
+}
+
+@Composable
+private fun EditAccountDialog(
+    account: Account,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (String, AccountType, Boolean) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(account.name) }
+    var typeName by rememberSaveable { mutableStateOf(account.accountType.name) }
+    var primary by rememberSaveable { mutableStateOf(account.isPrimary) }
+    val type = AccountType.valueOf(typeName)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Hesabı düzenle") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Hesap adı") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AccountType.values().forEach { t ->
+                        FilterChip(
+                            selected = t == type,
+                            onClick = { typeName = t.name },
+                            label = { Text(t.label()) },
+                        )
+                    }
+                }
+                Text("Açılış bakiyesi ve mevcut bakiye korunur.", style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = primary, onCheckedChange = { primary = it })
+                    Text("Ana hesap")
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name, type, primary) }) { Text("Kaydet") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+    )
 }
 
 @Composable

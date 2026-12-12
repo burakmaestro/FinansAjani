@@ -1,8 +1,14 @@
 name: Android verification
 
 on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
   push:
     branches:
+      - main
+      - fix/account-card-management-2026-12-02
       - repair/forecast-ledger-2026-12-01
   workflow_dispatch:
 
@@ -10,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-verification-${{ github.repository }}
+  group: android-verification-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

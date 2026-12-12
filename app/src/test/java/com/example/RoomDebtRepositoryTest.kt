@@ -68,14 +68,14 @@ class RoomDebtRepositoryTest {
         }
     }
 
-    private fun createTestCard(bankName: String = "Test Bank"): CreditCard {
+    private fun createTestCard(bankName: String = "Test Bank", openingDebt: Long = 1_000L): CreditCard {
         return runBlocking {
             debtRepo.createCreditCard(
                 bankName = bankName,
                 cardLimitKurus = 5_000L,
-                openingDebtKurus = 1_000L,
+                openingDebtKurus = openingDebt,
                 openingDebtDateEpochDay = 20_000,
-                availableLimitKurus = 4_000L,
+                availableLimitKurus = 5_000L - openingDebt,
                 taxParameters = TaxParameters(),
             )
         }
@@ -309,7 +309,7 @@ class RoomDebtRepositoryTest {
 
     @Test
     fun confirmDeleteCard_deletesUnrelatedCard() = runBlocking {
-        val card = createTestCard()
+        val card = createTestCard(openingDebt = 0L)
         val challenge = debtRepo.prepareCardDeleteChallenge(card.id)
         debtRepo.confirmDeleteCard(
             DeleteConfirmationReceipt(
@@ -353,7 +353,7 @@ class RoomDebtRepositoryTest {
 
     @Test
     fun confirmDeleteCard_expiredChallengeThrows() = runBlocking {
-        val card = createTestCard()
+        val card = createTestCard(openingDebt = 0L)
         val challenge = debtRepo.prepareCardDeleteChallenge(card.id)
         var caught: Throwable? = null
         try {
@@ -372,7 +372,7 @@ class RoomDebtRepositoryTest {
 
     @Test
     fun confirmDeleteCard_wrongEntityTypeThrows() = runBlocking {
-        val card = createTestCard()
+        val card = createTestCard(openingDebt = 0L)
         val challenge = debtRepo.prepareCardDeleteChallenge(card.id)
         val wrongReceipt = DeleteConfirmationReceipt(
             challenge = ApprovalChallenge(
@@ -393,6 +393,20 @@ class RoomDebtRepositoryTest {
         }
         assertNotNull(caught)
         assertTrue(caught is UnconfirmedOperationException)
+    }
+
+    @Test
+    fun confirmDeleteCard_cardWithDebtIsBlocked() = runBlocking {
+        val cardWithDebt = createTestCard(openingDebt = 1_000L)
+        var caught: Throwable? = null
+        try {
+            debtRepo.prepareCardDeleteChallenge(cardWithDebt.id)
+        } catch (e: Throwable) {
+            caught = e
+        }
+        assertNotNull(caught)
+        assertTrue(caught is DomainValidationException)
+        assertTrue(caught?.message!!.contains("Borcu olan kredi kartı silinemez"))
     }
 
     @Test

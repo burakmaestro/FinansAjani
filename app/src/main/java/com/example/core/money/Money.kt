@@ -62,7 +62,7 @@ object TryMoneyParser {
             if (parts.size != 2) return null
             val intRaw = parts[0]
             val decRaw = parts[1]
-            if (intRaw.isEmpty() || decRaw.isEmpty() || decRaw.length > 2 || !decRaw.all { it.isDigit() }) {
+            if (intRaw.isEmpty() || !decRaw.all { it.isDigit() } || decRaw.length > 2) {
                 return null
             }
             val intNormalized = when {
@@ -71,7 +71,7 @@ object TryMoneyParser {
                 else -> return null
             }
             val intPart = intNormalized.toLongOrNull() ?: return null
-            val decPart = decRaw.padEnd(2, '0').toLongOrNull() ?: return null
+            val decPart = if (decRaw.isEmpty()) 0L else decRaw.padEnd(2, '0').toLongOrNull() ?: return null
             runCatching { Math.addExact(Math.multiplyExact(intPart, 100L), decPart) }.getOrNull() ?: return null
         } else {
             when {
