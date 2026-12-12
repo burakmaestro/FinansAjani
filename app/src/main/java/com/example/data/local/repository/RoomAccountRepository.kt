@@ -122,11 +122,11 @@ class RoomAccountRepository(
         }
     }
 
-    private suspend fun assertAccountDeletable(accountId: Long, allowPrimary: Boolean = false): AccountEntity {
+    private suspend fun assertAccountDeletable(accountId: Long): AccountEntity {
         val existing = accountDao.getById(accountId)
             ?: throw DomainValidationException("Hesap bulunamadı: $accountId")
         if (existing.isArchived) throw DomainValidationException("Arşivlenmiş hesap silinemez.")
-        if (existing.isPrimary && !allowPrimary) throw DomainValidationException("Birincil hesap silinemez. Önce başka bir hesabı birincil yapın.")
+        if (existing.isPrimary) throw DomainValidationException("Birincil hesap silinemez. Önce başka bir hesabı birincil yapın.")
         val transactionCount = accountDao.countActiveTransactionsForAccount(accountId)
         if (transactionCount > 0) {
             throw DomainValidationException("Bu hesaba bağlı $transactionCount işlem bulunduğu için silinemez. Bunun yerine arşivleyin.")
@@ -157,7 +157,7 @@ class RoomAccountRepository(
             throw PreviewIntegrityMismatchException("Silme onay süresi dolmuş.")
         }
         db.withTransaction {
-            val existing = assertAccountDeletable(receipt.challenge.entityId, allowPrimary = true)
+            val existing = assertAccountDeletable(receipt.challenge.entityId)
             val currentDigest = Sha256Hasher.sha256Hex(
                 CanonicalSerializer.canonicalRecord(
                     "entityType" to ENTITY_ACCOUNT,
@@ -170,24 +170,6 @@ class RoomAccountRepository(
                 currentDigest != receipt.challenge.targetDigestSha256
             ) {
                 throw PreviewIntegrityMismatchException("Hesap kaydı onay sırasında değişmiş.")
-            }
-            val promotedAccount = if (existing.isPrimary) {
-                accountDao.getFirstActiveExcluding(existing.id)
-            } else {
-                null
-            }
-            if (promotedAccount != null && !promotedAccount.isPrimary) {
-                val promoted = promotedAccount.copy(isPrimary = true, updatedAtMillis = receipt.confirmedAtMillis)
-                accountDao.update(promoted)
-                auditWriter.append(
-                    entityType = ENTITY_ACCOUNT,
-                    entityId = promoted.id,
-                    actionType = AuditActionType.UPDATE,
-                    summary = "Ana hesap devredildi: ${promoted.name}",
-                    beforeSnapshotJson = snapshot(promotedAccount),
-                    afterSnapshotJson = snapshot(promoted),
-                    createdAtMillis = receipt.confirmedAtMillis,
-                )
             }
             val deletedRows = accountDao.deleteById(existing.id)
             if (deletedRows != 1) throw DomainValidationException("Hesap silinemedi: ${existing.id}")
