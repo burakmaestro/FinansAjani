@@ -122,16 +122,16 @@ class RoomAccountRepository(
         }
     }
 
-    private suspend fun assertAccountDeletable(accountId: Long): AccountEntity {
+    private suspend fun assertAccountDeletable(accountId: Long, allowPrimary: Boolean = false): AccountEntity {
         val existing = accountDao.getById(accountId)
             ?: throw DomainValidationException("Hesap bulunamadı: $accountId")
         if (existing.isArchived) throw DomainValidationException("Arşivlenmiş hesap silinemez.")
-        if (existing.isPrimary) throw DomainValidationException("Birincil hesap silinemez. Önce başka bir hesabı birincil yapın.")
-        val transactionCount = db.transactionDao().countAllForAccount(accountId)
+        if (existing.isPrimary && !allowPrimary) throw DomainValidationException("Birincil hesap silinemez. Önce başka bir hesabı birincil yapın.")
+        val transactionCount = accountDao.countActiveTransactionsForAccount(accountId)
         if (transactionCount > 0) {
             throw DomainValidationException("Bu hesaba bağlı $transactionCount işlem bulunduğu için silinemez. Bunun yerine arşivleyin.")
         }
-        val recurringCount = db.recurringRuleDao().countAllForAccount(accountId)
+        val recurringCount = accountDao.countActiveRecurringRulesForAccount(accountId)
         if (recurringCount > 0) {
             throw DomainValidationException("Bu hesaba bağlı $recurringCount tekrarlayan kural bulunduğu için silinemez. Önce kuralı kaldırın veya hesabı arşivleyin.")
         }
@@ -157,7 +157,7 @@ class RoomAccountRepository(
             throw PreviewIntegrityMismatchException("Silme onay süresi dolmuş.")
         }
         db.withTransaction {
-            val existing = assertAccountDeletable(receipt.challenge.entityId)
+            val existing = assertAccountDeletable(receipt.challenge.entityId, allowPrimary = true)
             val currentDigest = Sha256Hasher.sha256Hex(
                 CanonicalSerializer.canonicalRecord(
                     "entityType" to ENTITY_ACCOUNT,
