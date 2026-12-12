@@ -286,16 +286,14 @@ class DebtsViewModelTest {
         assertTrue(readyState.canDeleteLoan)
         assertNull(readyState.deleteBlockedReason)
 
-        var deleted = false
-        vm.deleteLoan { deleted = true }
+        val deleted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        vm.deleteLoan { deleted.complete(Unit) }
         withTimeout(5_000) {
             debtRepo.observeActiveLoans().first { list -> list.none { it.id == loan.id } }
         }
         // Room Flow can publish deletion before the ViewModel success callback runs.
-        withTimeout(5_000) {
-            while (!deleted) kotlinx.coroutines.delay(10)
-        }
-        assertTrue(deleted)
+        withTimeout(5_000) { deleted.await() }
+        assertTrue(deleted.isCompleted)
         assertNull(db.loanDao().getById(loan.id))
         assertTrue(db.loanInstallmentDao().getAllForLoan(loan.id).isEmpty())
 
