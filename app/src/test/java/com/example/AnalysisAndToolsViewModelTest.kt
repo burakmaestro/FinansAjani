@@ -161,7 +161,7 @@ class AnalysisAndToolsViewModelTest {
         vm.verifyLoanPaymentBreakdown(loanTx.id, 100_000L, "700", "200", "10", "10") {
             failureCallbackCalled = true
         }
-        assertFalse(failureCallbackCalled)
+        assertTrue(!failureCallbackCalled)
         assertNotNull(vm.actionError.value)
 
         // Exact sum (700 + 230,77 + 34,62 + 34,61 = 1000) succeeds
