@@ -70,12 +70,30 @@ class AccountRepositoryManagementTest {
 
     @Test
     fun deleteEmptyAccount_requiresChallengeAndRemovesAccount() = runBlocking {
+        val secondaryAccount = repository.createAccount(
+            name = "Günlük Hesap",
+            accountType = AccountType.BANK_CHECKING,
+            openingBalanceKurus = 0L,
+            openingBalanceDateEpochDay = 20_000L,
+            isPrimary = false,
+        )
+        repository.updateAccount(
+            accountId = secondaryAccount.id,
+            name = "Günlük Hesap",
+            accountType = AccountType.BANK_CHECKING,
+            isPrimary = true,
+        )
+
         val challenge = repository.prepareDeleteAccountChallenge(accountId)
         repository.confirmDeleteAccount(
             DeleteConfirmationReceipt(challenge = challenge, confirmedAtMillis = 10_000L)
         )
+
         assertNull(repository.getAccountById(accountId))
-        assertTrue(repository.observeActiveAccounts().first().isEmpty())
+        val remainingAccounts = repository.observeActiveAccounts().first()
+        assertEquals(1, remainingAccounts.size)
+        assertEquals(secondaryAccount.id, remainingAccounts.single().id)
+        assertTrue(remainingAccounts.single().isPrimary)
     }
 
     @Test
