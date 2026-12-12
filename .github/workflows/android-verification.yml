@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - fix/account-card-management-2026-12-02
+      - recovery/verified-pr3-baseline-2026-12-12
       - repair/forecast-ledger-2026-12-01
   workflow_dispatch:
 
