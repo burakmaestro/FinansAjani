@@ -47,15 +47,15 @@ class AiQuotaManager(
         var acquired = false
         context.aiQuotaStore.edit { prefs ->
             val currentDate = today()
-            if (prefs[Keys.LAST_RESET_DATE] != currentDate) {
-                prefs[Keys.DAILY_COUNT] = 0
-                prefs[Keys.LAST_RESET_DATE] = currentDate
-            }
-            val count = prefs[Keys.DAILY_COUNT] ?: 0
-            if (count < limit) {
-                prefs[Keys.DAILY_COUNT] = count + 1
-                acquired = true
-            }
+            val decision = AiQuotaPolicy.reserve(
+                today = currentDate,
+                storedDate = prefs[Keys.LAST_RESET_DATE],
+                storedCount = prefs[Keys.DAILY_COUNT] ?: 0,
+                limit = limit,
+            )
+            prefs[Keys.LAST_RESET_DATE] = currentDate
+            prefs[Keys.DAILY_COUNT] = decision.count
+            acquired = decision.allowed
         }
         return acquired
     }
@@ -64,21 +64,23 @@ class AiQuotaManager(
         var remaining = limit
         context.aiQuotaStore.edit { prefs ->
             val currentDate = today()
+            remaining = AiQuotaPolicy.remaining(
+                today = currentDate,
+                storedDate = prefs[Keys.LAST_RESET_DATE],
+                storedCount = prefs[Keys.DAILY_COUNT] ?: 0,
+                limit = limit,
+            )
             if (prefs[Keys.LAST_RESET_DATE] != currentDate) {
-                prefs[Keys.DAILY_COUNT] = 0
                 prefs[Keys.LAST_RESET_DATE] = currentDate
+                prefs[Keys.DAILY_COUNT] = 0
             }
-            remaining = (limit - (prefs[Keys.DAILY_COUNT] ?: 0)).coerceAtLeast(0)
         }
         return remaining
     }
 
     /** Stable SHA-256 fingerprint; raw prompts and financial summaries are not used as keys. */
     fun generateCacheKey(model: String, prompt: String, data: String): String {
-        val input = listOf(model, prompt, data).joinToString(separator = "\u0000")
-        val digest = MessageDigest.getInstance("SHA-256")
-        return digest.digest(input.toByteArray(Charsets.UTF_8))
-            .joinToString("") { byte -> "%02x".format(byte) }
+        return AiCacheKey.generate(model, prompt, data)
     }
 
     /** Returns a fresh cached answer, or null when missing/expired. */
@@ -93,7 +95,7 @@ class AiQuotaManager(
         }
 
         val savedAt = encoded.substring(0, separator).toLongOrNull()
-        if (savedAt == null || clock() - savedAt !in 0..cacheTtlMillis) {
+        if (savedAt == null || !AiQuotaPolicy.isCacheFresh(clock(), savedAt, cacheTtlMillis)) {
             context.aiResponseCacheStore.edit { it.remove(preferenceKey) }
             return null
         }
@@ -154,5 +156,33 @@ class AiQuotaManager(
         const val DEFAULT_MAX_CACHE_ENTRIES = 40
         const val MAX_CACHED_RESPONSE_CHARS = 20_000
         private val TURKEY_ZONE: ZoneId = ZoneId.of("Europe/Istanbul")
+    }
+}
+
+
+internal data class QuotaDecision(val allowed: Boolean, val count: Int)
+
+internal object AiQuotaPolicy {
+    fun reserve(today: String, storedDate: String?, storedCount: Int, limit: Int): QuotaDecision {
+        val count = if (storedDate == today) storedCount.coerceAtLeast(0) else 0
+        return if (count < limit) QuotaDecision(allowed = true, count = count + 1)
+        else QuotaDecision(allowed = false, count = count)
+    }
+
+    fun remaining(today: String, storedDate: String?, storedCount: Int, limit: Int): Int {
+        val count = if (storedDate == today) storedCount.coerceAtLeast(0) else 0
+        return (limit - count).coerceAtLeast(0)
+    }
+
+    fun isCacheFresh(now: Long, savedAt: Long, ttlMillis: Long): Boolean =
+        now >= savedAt && now - savedAt <= ttlMillis
+}
+
+internal object AiCacheKey {
+    fun generate(model: String, prompt: String, data: String): String {
+        val input = listOf(model, prompt, data).joinToString(separator = "\u0000")
+        val digest = MessageDigest.getInstance("SHA-256")
+        return digest.digest(input.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
     }
 }
