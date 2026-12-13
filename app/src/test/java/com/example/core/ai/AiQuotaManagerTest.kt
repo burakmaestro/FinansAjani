@@ -2,6 +2,7 @@ package com.example.core.ai
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +19,8 @@ class AiQuotaManagerTest {
     @Test
     fun quotaCacheAndFingerprintRespectLimitsAndExpiry() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.preferencesDataStoreFile("ai_quota").delete()
+        context.preferencesDataStoreFile("ai_response_cache").delete()
         var now = 1_800_000_000_000L
         var day = "2026-12-13"
         val manager = AiQuotaManager(
@@ -29,11 +32,11 @@ class AiQuotaManagerTest {
             today = { day },
         )
 
-        assertEquals(2, manager.remainingRequestsToday())
-        assertTrue(manager.tryAcquireRequest())
-        assertTrue(manager.tryAcquireRequest())
+        assertEquals("Initial daily quota", 2, manager.remainingRequestsToday())
+        assertTrue("First request should be allowed", manager.tryAcquireRequest())
+        assertTrue("Second request should be allowed", manager.tryAcquireRequest())
         assertFalse("Daily limit must block the next remote request", manager.tryAcquireRequest())
-        assertEquals(0, manager.remainingRequestsToday())
+        assertEquals("Quota should be exhausted", 0, manager.remainingRequestsToday())
 
         day = "2026-12-14"
         assertEquals("A new Turkey-local day resets the daily quota", 2, manager.remainingRequestsToday())
