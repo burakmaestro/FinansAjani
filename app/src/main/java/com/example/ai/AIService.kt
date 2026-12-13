@@ -54,8 +54,9 @@ class AIService(
             val accounts = accountRepository.observeActiveAccounts().first()
             val loans = debtRepository.observeActiveLoans().first()
             val cards = debtRepository.observeActiveCreditCards().first()
+            val transactions = transactionRepository.observeAllTransactionsChronological().first()
 
-            val financialSummary = buildFinancialSummaryString(accounts, loans, cards)
+            val financialSummary = buildFinancialSummaryString(accounts, loans, cards, transactions)
             val cacheKey = quotaManager.generateCacheKey(modelName, prompt, financialSummary)
 
             // 1. Check cache BEFORE quota acquisition
@@ -72,16 +73,19 @@ class AIService(
 
             // 3. Construct prompt combining read-only data & user query
             val fullPrompt = """
-                Sen bir kişisel finans danışmanısın. Yalnızca okuma yetkisine sahipsin.
-                Kullanıcı verilerini veya hesaplarını değiştiremezsin.
+                Sen Finans Ajanı uygulamasının kişisel finans analiz asistanısın.
+                Yalnızca aşağıdaki kayıtlı verilere dayan. Hesapları, borçları veya işlemleri değiştiremezsin.
+                Bilinmeyen faiz, vergi, ekstre tutarı veya ödeme tarihini asla tahmin edip gerçekmiş gibi sunma.
+                Veri eksikse bunu açıkça belirt ve hangi bilginin gerektiğini sor.
+                Kuruş tutarlarını TL olarak yorumla; kesin hesaplama gerektiren konularda uygulamanın hesaplanmış değerlerini esas al.
+                Çifte sayım yapma: kart harcaması ile kart borcunu veya kredi ödemesi ile kredi taksitini iki ayrı nakit gider gibi toplama.
+                Yanıtlarını Türkçe, anlaşılır, kısa ve uygulanabilir ver. Öneri ile doğrulanmış bilgiyi birbirinden ayır.
 
-                Mevcut Finansal Durum Özeti:
+                Kayıtlı Finansal Durum:
                 $financialSummary
 
-                Kullanıcı Sorusu:
+                Sohbet ve Kullanıcı Sorusu:
                 $prompt
-
-                Lütfen kısa, net ve yapıcı finansal tavsiyeler sun.
             """.trimIndent()
 
             // 4. Remote API call via Firebase AI Logic SDK
@@ -105,22 +109,44 @@ class AIService(
         accounts: List<Account>,
         loans: List<Loan>,
         cards: List<CreditCard>,
+        transactions: List<com.example.domain.model.Transaction>,
     ): String {
         val totalBalanceKurus = accounts.sumOf { it.currentBalanceKurus }
-        val totalLoanPrincipalKurus = loans.sumOf { it.verifiedRemainingPrincipalKurus ?: 0L }
+        val verifiedLoans = loans.filter { it.verifiedRemainingPrincipalKurus != null }
+        val totalLoanPrincipalKurus = verifiedLoans.sumOf { it.verifiedRemainingPrincipalKurus ?: 0L }
         val totalCardDebtKurus = cards.sumOf { it.totalDebtKurus }
+        val recentTransactions = transactions.filterNot { it.isArchived }.takeLast(30)
 
-        return String.format(
-            Locale.US,
-            "Aktif Hesap Sayısı: %d, Toplam Bakiye (Kuruş): %d | Aktif Kredi Sayısı: %d, Kalan Anapara (Kuruş): %d | Kredi Kartı Sayısı: %d, Toplam Borç (Kuruş): %d",
-            accounts.size,
-            totalBalanceKurus,
-            loans.size,
-            totalLoanPrincipalKurus,
-            cards.size,
-            totalCardDebtKurus,
-        )
+        return buildString {
+            appendLine("HESAPLAR")
+            accounts.forEach { appendLine("- ${it.name}: ${formatTry(it.currentBalanceKurus)} TL") }
+            appendLine("Toplam hesap bakiyesi: ${formatTry(totalBalanceKurus)} TL")
+            appendLine()
+            appendLine("KREDİLER")
+            loans.forEach { loan ->
+                val principal = loan.verifiedRemainingPrincipalKurus?.let { "${formatTry(it)} TL (doğrulanmış)" }
+                    ?: loan.estimatedRemainingPrincipalKurus?.let { "${formatTry(it)} TL (tahmini)" }
+                    ?: "Kalan anapara doğrulanmamış"
+                appendLine("- ${loan.name}: $principal; aylık taksit ${formatTry(loan.monthlyInstallmentKurus)} TL; kalan ay: ${loan.remainingMonths}; faiz: ${loan.monthlyInterestRateBps?.let { "${it / 100.0}%" } ?: "bilinmiyor"}")
+            }
+            appendLine("Doğrulanmış kalan kredi anaparası toplamı: ${formatTry(totalLoanPrincipalKurus)} TL (${verifiedLoans.size}/${loans.size} kredide doğrulanmış)")
+            appendLine()
+            appendLine("KREDİ KARTLARI")
+            cards.forEach { card ->
+                appendLine("- ${card.bankName}: toplam borç ${formatTry(card.totalDebtKurus)} TL; kullanılabilir limit ${formatTry(card.availableLimitKurus)} TL; limit ${formatTry(card.cardLimitKurus)} TL; son ödeme günü: ${card.dueDay ?: "bilinmiyor"}; asgari oran: ${card.minPaymentRateBps?.let { "${it / 100.0}%" } ?: "bilinmiyor"}")
+            }
+            appendLine("Toplam kart borcu: ${formatTry(totalCardDebtKurus)} TL")
+            appendLine()
+            appendLine("SON 30 İŞLEM (kayıtlı kronolojik listeden)")
+            recentTransactions.forEach { tx ->
+                appendLine("- gün=${tx.effectiveDateEpochDay}; tür=${tx.type}; kategori=${tx.category}; açıklama=${tx.title}; tutar=${formatTry(tx.amountKurus)} TL; hassasiyet=${tx.breakdownPrecision}")
+            }
+            if (recentTransactions.isEmpty()) appendLine("Kayıtlı işlem bulunmuyor.")
+        }
     }
+
+    private fun formatTry(amountKurus: Long): String =
+        "${amountKurus / 100},${(amountKurus % 100).toString().padStart(2, '0')}"
 
     companion object {
         const val DEFAULT_MODEL_NAME = "gemini-2.5-flash"
