@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Dashboard
@@ -32,6 +33,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.core.di.AppContainer
+import com.example.ui.ai.AIChatScreen
+import com.example.ui.ai.AIChatViewModel
 import com.example.ui.accounts.AccountsScreen
 import com.example.ui.accounts.AccountsViewModel
 import com.example.ui.advisor.DebtAdvisorScreen
@@ -67,6 +70,7 @@ private object Routes {
     const val ANALYSIS = "analysis"
     const val IMPORT_AND_AUDIT = "tools/import_audit"
     const val DEBT_ADVISOR = "advisor"
+    const val AI_ASSISTANT = "ai_assistant"
 
     fun cardDetail(cardId: Long) = "debts/card/$cardId"
     fun loanDetail(loanId: Long) = "debts/loan/$loanId"
@@ -80,6 +84,7 @@ private val bottomItems = listOf(
     BottomItem(Routes.TRANSACTIONS, "İşlemler", Icons.Filled.SwapHoriz),
     BottomItem(Routes.DEBTS, "Borçlar", Icons.Filled.CreditCard),
     BottomItem(Routes.ANALYSIS, "Analiz", Icons.Filled.Analytics),
+    BottomItem(Routes.AI_ASSISTANT, "AI", Icons.Filled.AutoAwesome),
 )
 
 @Composable
@@ -209,6 +214,12 @@ fun AppNavigation(container: AppContainer) {
                     viewModel = vm,
                     onBack = { navController.popBackStack() },
                 )
+            }
+            composable(Routes.AI_ASSISTANT) {
+                val vm: AIChatViewModel = viewModel(
+                    factory = simpleFactory { AIChatViewModel(container.aiService) }
+                )
+                AIChatScreen(viewModel = vm)
             }
             composable(Routes.DEBT_ADVISOR) {
                 val vm: DebtAdvisorViewModel = viewModel(
