@@ -88,6 +88,7 @@ internal fun LoanCategory.labelTr(): String = when (this) {
 
 class DebtsViewModel(
     private val debtRepository: DebtRepository,
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
 
     val loans: StateFlow<List<Loan>> = debtRepository.observeActiveLoans()
@@ -328,6 +329,8 @@ class DebtsViewModel(
                     contractualInterestRateBps = contractualBps,
                     minPaymentRateBps = minPaymentBps,
                     defaultInterestRateBps = defaultBps,
+                    kkdfRateBps = kkdfBps,
+                    bsmvRateBps = bsmvBps,
                 )
                 _formError.value = null
                 onSuccess()
@@ -346,7 +349,7 @@ class DebtsViewModel(
                 debtRepository.confirmDeleteCard(
                     DeleteConfirmationReceipt(
                         challenge = challenge,
-                        confirmedAtMillis = System.currentTimeMillis(),
+                        confirmedAtMillis = clockMillis(),
                     )
                 )
                 _formError.value = null
@@ -634,6 +637,8 @@ class CardDetailViewModel(
                     contractualInterestRateBps = contractualBps,
                     minPaymentRateBps = minPaymentBps,
                     defaultInterestRateBps = defaultBps,
+                    kkdfRateBps = kkdfBps,
+                    bsmvRateBps = bsmvBps,
                 )
                 _actionError.value = null
                 onSuccess()

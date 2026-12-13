@@ -9,10 +9,12 @@ import com.example.data.local.repository.RoomTransactionRepository
 import com.example.domain.model.LoanCategory
 import com.example.domain.model.TransactionType
 import com.example.ui.debts.DebtsViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -134,10 +136,48 @@ class DebtsViewModelEditTest {
     }
 
     @Test
-    fun deleteCard_throughDebtsViewModel_noValidationError() = runBlocking {
+    fun editCard_persistsKkdfAndBsmvRates() = runBlocking {
         val vm = DebtsViewModel(debtRepo)
-        vm.deleteCard(cardId = cardId, onSuccess = {})
+        vm.editCard(
+            cardId = cardId,
+            bankName = "Test Bank",
+            cardLimitText = null,
+            statementDayText = null,
+            dueDayText = null,
+            contractualRatePercentText = null,
+            kkdfPercentText = "15",
+            bsmvPercentText = "5",
+            minPaymentRatePercentText = null,
+            defaultRatePercentText = null,
+            onSuccess = {},
+        )
+        val updated = debtRepo.observeActiveCreditCards().first().first { it.id == cardId }
+        assertEquals(1_500, updated.taxParameters.kkdfRateBps)
+        assertEquals(500, updated.taxParameters.bsmvRateBps)
+    }
+
+    @Test
+    fun deleteCard_throughDebtsViewModel_noValidationError() = runBlocking {
+        // Deletion is permitted only for an empty card with no linked history.
+        val emptyCardId = debtRepo.createCreditCard(
+            bankName = "Empty Test Card",
+            cardLimitKurus = 5_000L,
+            openingDebtKurus = 0L,
+            openingDebtDateEpochDay = 20_000,
+            availableLimitKurus = 5_000L,
+            taxParameters = TaxParameters(),
+        ).id
+        val vm = DebtsViewModel(debtRepo, fixedClock)
+        val deletionCompleted = CompletableDeferred<Unit>()
+
+        vm.deleteCard(cardId = emptyCardId) { deletionCompleted.complete(Unit) }
+
+        // deleteCard performs repository work in viewModelScope; wait for the
+        // success callback before asserting state so the test cannot race the coroutine.
+        withTimeout(5_000) { deletionCompleted.await() }
+
         assertNull(vm.formError.value)
+        assertTrue(debtRepo.observeActiveCreditCards().first().none { it.id == emptyCardId })
     }
 
     @Test

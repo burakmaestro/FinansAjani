@@ -57,6 +57,8 @@ fun ImportAndAuditScreen(
     modifier: Modifier = Modifier,
 ) {
     val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val backupState by viewModel.backupState.collectAsStateWithLifecycle()
+
     val chainResult by viewModel.chainVerification.collectAsStateWithLifecycle()
     val auditError by viewModel.auditError.collectAsStateWithLifecycle()
     val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
@@ -81,6 +83,22 @@ fun ImportAndAuditScreen(
             }
         }
     }
+    val backupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.createBackup(uri)
+        }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.restoreBackup(uri)
+        }
+    }
+
+
 
     Column(modifier.fillMaxSize()) {
         Row(
@@ -106,6 +124,64 @@ fun ImportAndAuditScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Veritabanı Yerel Yedekleme (ZIP / SHA-256)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "SQLite veritabanınızı Android SAF (Storage Access Framework) ile güvenli bir ZIP arşivi olarak kaydedin.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = {
+                                    val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+                                    backupLauncher.launch("finans_ajani_backup_$timeStamp.zip")
+                                },
+                                enabled = !backupState.isWorking,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("create_backup_button"),
+                            ) {
+                                Text("Yedek Oluştur")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    restoreLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                                },
+                                enabled = !backupState.isWorking,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("restore_backup_button"),
+                            ) {
+                                Text("Yedeği Geri Yükle")
+                            }
+                        }
+
+                        backupState.successMessage?.let { msg ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(msg, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                backupState.sha256?.let { sha ->
+                                    Text("SHA-256: $sha", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+
+                        backupState.error?.let { err ->
+                            Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+
+
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

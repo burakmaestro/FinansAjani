@@ -197,6 +197,8 @@ fun AppNavigation(container: AppContainer) {
                         ImportAndAuditViewModel(
                             spreadsheetImportRepository = container.spreadsheetImportRepository,
                             auditLogRepository = container.auditLogRepository,
+                            databaseBackupManager = container.databaseBackupManager,
+                            database = container.database,
                             accountRepository = container.accountRepository,
                             debtRepository = container.debtRepository,
                             transactionRepository = container.transactionRepository,

@@ -69,7 +69,6 @@ android {
       all {
         it.systemProperty("user.language", "en")
         it.systemProperty("user.country", "US")
-        it.systemProperty("java.io.tmpdir", "C:\\tmp")
       }
     }
   }
@@ -108,7 +107,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
-  // implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)

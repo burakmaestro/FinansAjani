@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.money.TryMoneyParser
 import com.example.domain.model.Account
 import com.example.domain.model.AccountType
+import com.example.domain.model.DeleteConfirmationReceipt
+import com.example.domain.model.ArchiveConfirmationReceipt
 import com.example.domain.repository.AccountRepository
 import com.example.ui.common.todayEpochDay
 import kotlinx.coroutines.CancellationException
@@ -29,6 +31,72 @@ class AccountsViewModel(
 
     fun clearError() {
         _formError.value = null
+    }
+
+    fun updateAccount(
+        accountId: Long,
+        name: String,
+        type: AccountType,
+        isPrimary: Boolean,
+        onSuccess: () -> Unit,
+    ) {
+        if (name.isBlank()) {
+            _formError.value = "Hesap adı boş olamaz."
+            return
+        }
+        viewModelScope.launch {
+            try {
+                repository.updateAccount(accountId, name.trim(), type, isPrimary)
+                _formError.value = null
+                onSuccess()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                _formError.value = t.message ?: "Hesap güncellenemedi."
+            }
+        }
+    }
+
+    fun archiveAccount(accountId: Long, reason: String, onSuccess: () -> Unit) {
+        if (reason.isBlank()) {
+            _formError.value = "Arşivleme nedeni boş olamaz."
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val challenge = repository.prepareArchiveChallenge(accountId)
+                repository.confirmArchiveAccount(
+                    ArchiveConfirmationReceipt(
+                        challenge = challenge,
+                        reason = reason.trim(),
+                        confirmedAtMillis = System.currentTimeMillis(),
+                    )
+                )
+                _formError.value = null
+                onSuccess()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                _formError.value = t.message ?: "Hesap arşivlenemedi."
+            }
+        }
+    }
+
+    fun deleteAccount(accountId: Long, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                val challenge = repository.prepareDeleteAccountChallenge(accountId)
+                repository.confirmDeleteAccount(
+                    DeleteConfirmationReceipt(challenge = challenge, confirmedAtMillis = System.currentTimeMillis())
+                )
+                _formError.value = null
+                onSuccess()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                _formError.value = t.message ?: "Hesap silinemedi."
+            }
+        }
     }
 
     fun createAccount(

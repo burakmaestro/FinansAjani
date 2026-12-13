@@ -20,6 +20,41 @@ import org.junit.Test
 class BpsMathAndRateConversionTest {
 
     @Test
+    fun `isolated credit card interest and tax unit tests according to requirements`() {
+        val tax15 = TaxParameters(kkdfRateBps = 1500, bsmvRateBps = 1500)
+
+        // 1. Asgari ödeme sonrası kalan borcu doğrula
+        val initialBalance = 1_000_000L // 10.000,00 TL
+        val minPaymentRateBps = 3000 // %30 asgari oran
+        val minPaymentKurus = BpsMath.applyBps(initialBalance, minPaymentRateBps)
+        assertEquals(300_000L, minPaymentKurus) // 3.000,00 TL
+        val remainingAfterMinPayment = initialBalance - minPaymentKurus
+        assertEquals(700_000L, remainingAfterMinPayment) // 7.000,00 TL
+
+        // 2. Faiz, KKDF ve BSMV'yi ayrı ayrı hesapla
+        // 3. Oranları test girdisi olarak açıkça ver; örnek oran uydurma
+        val baseInterest = BpsMath.applyNonNegativeBps(remainingAfterMinPayment, 425) // %4,25 aylık akdi faiz (425 bps)
+        assertEquals(29_750L, baseInterest) // 297,50 TL
+        val taxSplit = BpsMath.calculateTaxSplitOrNull(baseInterest, tax15)
+        assertNotNull(taxSplit)
+        assertEquals(29_750L, taxSplit!!.interestKurus)
+        assertEquals(4_463L, taxSplit.kkdfKurus) // 29750 * 0.15 = 4462.5 -> 4463 (HALF_UP)
+        assertEquals(4_463L, taxSplit.bsmvKurus)
+        assertEquals(29_750L + 4_463L + 4_463L, taxSplit.totalFinancingCostKurus)
+
+        // 4. Bilinmeyen oranların tahmin edilmediğini doğrula
+        val unknownTax = TaxParameters(kkdfRateBps = 1500, bsmvRateBps = null)
+        assertNull(BpsMath.calculateTaxSplitOrNull(baseInterest, unknownTax))
+
+        // 5. Kuruş yuvarlamasını HALF_UP ile kontrol et
+        val splitRounding = BpsMath.calculateTaxSplitOrNull(333L, tax15)
+        assertNotNull(splitRounding)
+        assertEquals(50L, splitRounding!!.kkdfKurus)
+        assertEquals(50L, splitRounding.bsmvKurus)
+    }
+
+
+    @Test
     fun `BpsMath applies HALF_UP rounding on positive and negative bps without Double`() {
         // 10_005 * 100 / 10_000 = 100.05 -> 100; 10_050 * 100 / 10_000 = 100.5 -> 101 (HALF_UP)
         assertEquals(100L, BpsMath.applyBps(10_005L, 100))
