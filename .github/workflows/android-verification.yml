@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - recovery/verified-pr3-baseline-2026-12-12
     types: [opened, synchronize, reopened]
   push:
     branches:
