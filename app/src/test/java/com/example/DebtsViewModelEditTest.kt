@@ -9,10 +9,12 @@ import com.example.data.local.repository.RoomTransactionRepository
 import com.example.domain.model.LoanCategory
 import com.example.domain.model.TransactionType
 import com.example.ui.debts.DebtsViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -166,12 +168,15 @@ class DebtsViewModelEditTest {
             taxParameters = TaxParameters(),
         ).id
         val vm = DebtsViewModel(debtRepo, fixedClock)
-        var successCalled = false
+        val deletionCompleted = CompletableDeferred<Unit>()
 
-        vm.deleteCard(cardId = emptyCardId) { successCalled = true }
+        vm.deleteCard(cardId = emptyCardId) { deletionCompleted.complete(Unit) }
+
+        // deleteCard performs repository work in viewModelScope; wait for the
+        // success callback before asserting state so the test cannot race the coroutine.
+        withTimeout(5_000) { deletionCompleted.await() }
 
         assertNull(vm.formError.value)
-        assertTrue(successCalled)
         assertTrue(debtRepo.observeActiveCreditCards().first().none { it.id == emptyCardId })
     }
 
