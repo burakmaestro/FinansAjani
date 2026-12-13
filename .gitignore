@@ -19,6 +19,7 @@ local.properties
 debug.keystore
 *.jks
 *.keystore
+/app/google-services.json
 
 # OS / generated files
 .DS_Store

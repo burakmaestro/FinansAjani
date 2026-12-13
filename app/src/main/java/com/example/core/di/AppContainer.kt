@@ -1,7 +1,9 @@
 package com.example.core.di
 
 import android.content.Context
+import com.example.ai.AIService
 import com.example.core.backup.DatabaseBackupManager
+import com.example.core.ai.AiQuotaManager
 import com.example.data.local.db.AppDatabase
 import com.example.data.local.repository.RoomAccountRepository
 import com.example.data.local.repository.RoomAuditLogRepository
@@ -24,4 +26,8 @@ class AppContainer(context: Context) {
     }
     val auditLogRepository: AuditLogRepository by lazy { RoomAuditLogRepository(database) }
     val databaseBackupManager: DatabaseBackupManager by lazy { DatabaseBackupManager(context) }
+    val aiQuotaManager: AiQuotaManager by lazy { AiQuotaManager(context.applicationContext) }
+    val aiService: AIService by lazy {
+        AIService(accountRepository, debtRepository, transactionRepository, aiQuotaManager)
+    }
 }
