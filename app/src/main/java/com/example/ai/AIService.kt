@@ -40,6 +40,8 @@ class AIService(
         data class Error(val message: String, val cause: Throwable? = null) : AIResult()
     }
 
+    suspend fun remainingRequestsToday(): Int = quotaManager.remainingRequestsToday()
+
     /**
      * Performs a read-only analysis of the current financial state.
      */
