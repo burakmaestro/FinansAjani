@@ -92,8 +92,8 @@ class AIService(
 
             // 4. Remote API call via Firebase AI Logic SDK.
             // A failed/cancelled request releases only its own reservation.
-            val response = try {
-                generativeModel.generateContent(fullPrompt)
+            val responseText = try {
+                generativeModel.generateContent(fullPrompt).text
             } catch (e: Exception) {
                 try {
                     quotaManager.releaseRequest(reservationDate)
@@ -103,7 +103,6 @@ class AIService(
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 return AIResult.Error("AI analizi sırasında bir ağ veya servis hatası oluştu.", e)
             }
-            val responseText = response.text
 
             if (responseText.isNullOrBlank()) {
                 quotaManager.releaseRequest()
