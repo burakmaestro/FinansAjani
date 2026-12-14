@@ -90,14 +90,26 @@ class AIService(
                 $prompt
             """.trimIndent()
 
-            // 4. Remote API call via Firebase AI Logic SDK
-            val response = generativeModel.generateContent(fullPrompt)
+            // 4. Remote API call via Firebase AI Logic SDK.
+            // A failed/cancelled request releases only its own reservation.
+            val response = try {
+                generativeModel.generateContent(fullPrompt)
+            } catch (e: Exception) {
+                try {
+                    quotaManager.releaseRequest()
+                } catch (releaseError: Exception) {
+                    e.addSuppressed(releaseError)
+                }
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                return AIResult.Error("AI analizi sırasında bir ağ veya servis hatası oluştu.", e)
+            }
             val responseText = response.text
 
             if (responseText.isNullOrBlank()) {
+                quotaManager.releaseRequest()
                 AIResult.Error("AI servisinden yanıt alınamadı.")
             } else {
-                // 5. Cache response upon success
+                // A completed Gemini response consumes quota even if local caching fails.
                 quotaManager.cacheResponse(cacheKey, responseText)
                 AIResult.Success(content = responseText, isCached = false)
             }
