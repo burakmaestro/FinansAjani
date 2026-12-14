@@ -68,8 +68,8 @@ class AIService(
             }
 
             // 2. Acquire daily request quota token
-            val acquired = quotaManager.tryAcquireRequest()
-            if (!acquired) {
+            val reservationDate = quotaManager.acquireRequestReservation()
+            if (reservationDate == null) {
                 return AIResult.QuotaExceeded("Günlük AI analiz kotasına ulaşıldı (Maksimum 10 istek/gün). Lütfen yarın tekrar deneyin.")
             }
 
@@ -96,7 +96,7 @@ class AIService(
                 generativeModel.generateContent(fullPrompt)
             } catch (e: Exception) {
                 try {
-                    quotaManager.releaseRequest()
+                    quotaManager.releaseRequest(reservationDate)
                 } catch (releaseError: Exception) {
                     e.addSuppressed(releaseError)
                 }
