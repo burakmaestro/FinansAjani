@@ -60,6 +60,22 @@ class AiQuotaManager(
         return acquired
     }
 
+    /**
+     * Releases one previously reserved request after a failed remote call.
+     * The date guard prevents a late failure from decrementing the next day's quota.
+     */
+    suspend fun releaseRequest() {
+        context.aiQuotaStore.edit { prefs ->
+            val currentDate = today()
+            val decision = AiQuotaPolicy.release(
+                today = currentDate,
+                storedDate = prefs[Keys.LAST_RESET_DATE],
+                storedCount = prefs[Keys.DAILY_COUNT] ?: 0,
+            )
+            if (decision != null) prefs[Keys.DAILY_COUNT] = decision
+        }
+    }
+
     suspend fun remainingRequestsToday(): Int {
         var remaining = limit
         context.aiQuotaStore.edit { prefs ->
@@ -167,6 +183,12 @@ internal object AiQuotaPolicy {
         val count = if (storedDate == today) storedCount.coerceAtLeast(0) else 0
         return if (count < limit) QuotaDecision(allowed = true, count = count + 1)
         else QuotaDecision(allowed = false, count = count)
+    }
+
+    /** Returns null when the reservation belongs to another day or no count can be released. */
+    fun release(today: String, storedDate: String?, storedCount: Int): Int? {
+        if (storedDate != today || storedCount <= 0) return null
+        return storedCount - 1
     }
 
     fun remaining(today: String, storedDate: String?, storedCount: Int, limit: Int): Int {
