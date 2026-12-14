@@ -30,6 +30,17 @@ class AiQuotaManagerTest {
     }
 
     @Test
+    fun failedRequestReservationCanBeReleasedOnlyForItsOriginalDay() {
+        assertEquals(1, AiQuotaPolicy.release("2026-12-13", "2026-12-13", 2))
+        assertEquals(0, AiQuotaPolicy.release("2026-12-13", "2026-12-13", 1))
+        assertEquals(null, AiQuotaPolicy.release("2026-12-13", "2026-12-13", 0))
+
+        // A request that fails after midnight must not decrement the new day's quota.
+        assertEquals(null, AiQuotaPolicy.release("2026-12-14", "2026-12-13", 2))
+        assertEquals(10, AiQuotaPolicy.remaining("2026-12-14", "2026-12-13", 2, 10))
+    }
+
+    @Test
     fun cacheExpiryUsesConfiguredTtl() {
         assertTrue(AiQuotaPolicy.isCacheFresh(now = 2_000L, savedAt = 1_000L, ttlMillis = 1_000L))
         assertFalse(AiQuotaPolicy.isCacheFresh(now = 2_001L, savedAt = 1_000L, ttlMillis = 1_000L))
