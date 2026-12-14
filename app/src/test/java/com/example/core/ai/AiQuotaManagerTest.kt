@@ -31,12 +31,15 @@ class AiQuotaManagerTest {
 
     @Test
     fun failedRequestReservationCanBeReleasedOnlyForItsOriginalDay() {
-        assertEquals(1, AiQuotaPolicy.release("2026-12-13", "2026-12-13", 2))
-        assertEquals(0, AiQuotaPolicy.release("2026-12-13", "2026-12-13", 1))
-        assertEquals(null, AiQuotaPolicy.release("2026-12-13", "2026-12-13", 0))
+        assertEquals(1, AiQuotaPolicy.release("2026-12-13", "2026-12-13", "2026-12-13", 2))
+        assertEquals(0, AiQuotaPolicy.release("2026-12-13", "2026-12-13", "2026-12-13", 1))
+        assertEquals(null, AiQuotaPolicy.release("2026-12-13", "2026-12-13", "2026-12-13", 0))
 
         // A request that fails after midnight must not decrement the new day's quota.
-        assertEquals(null, AiQuotaPolicy.release("2026-12-14", "2026-12-13", 2))
+        assertEquals(null, AiQuotaPolicy.release("2026-12-14", "2026-12-13", "2026-12-13", 2))
+        // Even if a new-day request has already updated the stored date/count,
+        // the old reservation token must not decrement that new request.
+        assertEquals(null, AiQuotaPolicy.release("2026-12-14", "2026-12-13", "2026-12-14", 1))
         assertEquals(10, AiQuotaPolicy.remaining("2026-12-14", "2026-12-13", 2, 10))
     }
 
