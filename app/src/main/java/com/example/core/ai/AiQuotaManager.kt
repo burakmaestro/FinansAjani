@@ -43,8 +43,15 @@ class AiQuotaManager(
      * Atomically reserves one daily request. Concurrent callers and multiple manager
      * instances share the same DataStore transaction and cannot exceed the configured cap.
      */
-    suspend fun tryAcquireRequest(): Boolean {
-        var acquired = false
+    suspend fun tryAcquireRequest(): Boolean = acquireRequestReservation() != null
+
+    /**
+     * Reserves a request and returns the exact quota date associated with that reservation.
+     * The date token is required when releasing it, so an old in-flight request cannot
+     * decrement a newer day's quota after midnight.
+     */
+    suspend fun acquireRequestReservation(): String? {
+        var reservationDate: String? = null
         context.aiQuotaStore.edit { prefs ->
             val currentDate = today()
             val decision = AiQuotaPolicy.reserve(
@@ -55,20 +62,21 @@ class AiQuotaManager(
             )
             prefs[Keys.LAST_RESET_DATE] = currentDate
             prefs[Keys.DAILY_COUNT] = decision.count
-            acquired = decision.allowed
+            if (decision.allowed) reservationDate = currentDate
         }
-        return acquired
+        return reservationDate
     }
 
     /**
      * Releases one previously reserved request after a failed remote call.
      * The date guard prevents a late failure from decrementing the next day's quota.
      */
-    suspend fun releaseRequest() {
+    suspend fun releaseRequest(reservationDate: String) {
         context.aiQuotaStore.edit { prefs ->
             val currentDate = today()
             val decision = AiQuotaPolicy.release(
                 today = currentDate,
+                reservationDate = reservationDate,
                 storedDate = prefs[Keys.LAST_RESET_DATE],
                 storedCount = prefs[Keys.DAILY_COUNT] ?: 0,
             )
@@ -186,8 +194,13 @@ internal object AiQuotaPolicy {
     }
 
     /** Returns null when the reservation belongs to another day or no count can be released. */
-    fun release(today: String, storedDate: String?, storedCount: Int): Int? {
-        if (storedDate != today || storedCount <= 0) return null
+    fun release(
+        today: String,
+        reservationDate: String,
+        storedDate: String?,
+        storedCount: Int,
+    ): Int? {
+        if (today != reservationDate || storedDate != reservationDate || storedCount <= 0) return null
         return storedCount - 1
     }
 
